@@ -13,6 +13,7 @@ import { AssetDetailPage } from './pages/AssetDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { NotFoundPage } from './pages/not-found';
 
 const queryClient = new QueryClient();
@@ -48,6 +49,7 @@ export default function App() {
               <Switch>
                 <Route path="/login" component={LoginPage} />
                 <Route path="/register" component={RegisterPage} />
+                <Route path="/verify-email" component={VerifyEmailPage} />
                 <Route>
                   <AuthenticatedApp />
                 </Route>

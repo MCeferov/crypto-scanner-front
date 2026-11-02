@@ -6,6 +6,7 @@ export interface AuthUser {
   id: string;
   username: string;
   email: string;
+  emailVerified?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -20,11 +21,28 @@ export interface MeResponse {
   user: AuthUser;
 }
 
+/** Signup no longer returns a token — the account must be verified by email OTP first. */
+export interface SignupResponse {
+  message: string;
+  user: AuthUser;
+  email: string;
+  verificationRequired: true;
+  expiresInSeconds?: number;
+  resendAfterSeconds?: number;
+}
+
+export interface ResendResponse {
+  message: string;
+  resendAfterSeconds?: number;
+  expiresInSeconds?: number;
+}
+
 export class AuthApiError extends Error {
   constructor(
     message: string,
     public status: number,
     public code?: string,
+    public retryAfterSec?: number,
   ) {
     super(message);
     this.name = 'AuthApiError';
@@ -68,7 +86,7 @@ async function authFetch<T>(
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-  let data: { message?: string; code?: string } & T;
+  let data: { message?: string; code?: string; retryAfterSec?: number } & T;
   try {
     data = await res.json();
   } catch {
@@ -80,7 +98,12 @@ async function authFetch<T>(
       clearStoredToken();
       authFailureHandler?.();
     }
-    throw new AuthApiError(data.message ?? 'Request failed', res.status, data.code);
+    const headerRetry = Number(res.headers.get('Retry-After'));
+    const retryAfterSec =
+      typeof data.retryAfterSec === 'number' ? data.retryAfterSec
+      : Number.isFinite(headerRetry) && headerRetry > 0 ? headerRetry
+      : undefined;
+    throw new AuthApiError(data.message ?? 'Request failed', res.status, data.code, retryAfterSec);
   }
 
   return data;
@@ -90,17 +113,33 @@ export async function signup(
   username: string,
   email: string,
   password: string,
-): Promise<AuthResponse> {
-  return authFetch<AuthResponse>('/api/auth/signup', {
+  locale?: string,
+): Promise<SignupResponse> {
+  return authFetch<SignupResponse>('/api/auth/signup', {
     method: 'POST',
-    body: JSON.stringify({ username, email, password }),
+    body: JSON.stringify({ username, email, password, locale }),
   }, false);
 }
 
-export async function login(email: string, password: string): Promise<AuthResponse> {
+/** The only place besides login() that returns a token. `code` stays a string to keep leading zeros. */
+export async function verifyEmail(email: string, code: string): Promise<AuthResponse> {
+  return authFetch<AuthResponse>('/api/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  }, false);
+}
+
+export async function resendVerification(email: string, locale?: string): Promise<ResendResponse> {
+  return authFetch<ResendResponse>('/api/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify({ email, locale }),
+  }, false);
+}
+
+export async function login(email: string, password: string, locale?: string): Promise<AuthResponse> {
   return authFetch<AuthResponse>('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, locale }),
   }, false);
 }
 

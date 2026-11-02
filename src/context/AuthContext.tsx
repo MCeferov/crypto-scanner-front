@@ -16,15 +16,28 @@ import {
   setAuthFailureHandler,
   setStoredToken,
   signup as apiSignup,
+  verifyEmail as apiVerifyEmail,
+  resendVerification as apiResendVerification,
   AuthApiError,
+  type SignupResponse,
+  type ResendResponse,
 } from '../services/authApi';
+import type { TranslateFn } from '../i18n';
 
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (username: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, locale?: string) => Promise<void>;
+  /** Creates the account only — no token, no session. Continue with verifyEmail(). */
+  signup: (
+    username: string,
+    email: string,
+    password: string,
+    locale?: string,
+  ) => Promise<SignupResponse>;
+  verifyEmail: (email: string, code: string) => Promise<void>;
+  resendVerification: (email: string, locale?: string) => Promise<ResendResponse>;
   logout: () => Promise<void>;
 }
 
@@ -46,12 +59,39 @@ export function useAuth() {
   return ctx;
 }
 
-export function mapAuthError(err: unknown): string {
-  // Only used by login/signup forms, where a 401 means rejected credentials,
-  // not an expired session — show the server's own message.
-  if (err instanceof AuthApiError) return err.message;
-  if (err instanceof Error) return err.message;
-  return 'An unexpected error occurred';
+function formatWait(sec: number): string {
+  if (sec < 60) return `${sec}s`;
+  return `${Math.ceil(sec / 60)} min`;
+}
+
+/** Localised message for an auth API failure. Field-specific 409s are handled by the form. */
+export function mapAuthError(err: unknown, t: TranslateFn): string {
+  if (err instanceof AuthApiError) {
+    switch (err.code) {
+      case 'INVALID_CREDENTIALS': return t('auth.errors.invalidCredentials');
+      case 'INVALID_CODE': return t('auth.errors.invalidCode');
+      case 'CODE_EXPIRED': return t('auth.errors.codeExpired');
+      case 'TOO_MANY_ATTEMPTS': return t('auth.errors.tooManyAttempts');
+      case 'VERIFICATION_COOLDOWN':
+        return t('auth.errors.cooldown', { time: formatWait(err.retryAfterSec ?? 60) });
+      case 'EMAIL_EXISTS': return t('auth.errors.emailExists');
+      case 'USERNAME_EXISTS': return t('auth.errors.usernameExists');
+      case 'ALREADY_EXISTS': return t('auth.errors.alreadyExists');
+      case 'EMAIL_SEND_FAILED': return t('auth.errors.emailSendFailed');
+      case 'EMAIL_NOT_CONFIGURED': return t('auth.errors.serverError');
+    }
+    if (err.status === 429) {
+      return err.retryAfterSec
+        ? t('auth.errors.rateLimitRetry', { time: formatWait(err.retryAfterSec) })
+        : t('auth.errors.rateLimit');
+    }
+    if (err.status === 401) return t('auth.errors.invalidCredentials');
+    if (err.status >= 500) return t('auth.errors.serverError');
+    return err.message;
+  }
+  // fetch() rejects with a TypeError when the API is unreachable
+  if (err instanceof TypeError) return t('auth.errors.network');
+  return t('auth.errors.unknown');
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -136,17 +176,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, clearSession]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await apiLogin(email.trim().toLowerCase(), password);
+  const login = useCallback(async (email: string, password: string, locale?: string) => {
+    const res = await apiLogin(email.trim().toLowerCase(), password, locale);
     setStoredToken(res.token);
     setUser(res.user);
   }, []);
 
-  const signup = useCallback(async (username: string, email: string, password: string) => {
-    const res = await apiSignup(username.trim(), email.trim().toLowerCase(), password);
+  const signup = useCallback(
+    (username: string, email: string, password: string, locale?: string) =>
+      apiSignup(username.trim(), email.trim().toLowerCase(), password, locale),
+    [],
+  );
+
+  const verifyEmail = useCallback(async (email: string, code: string) => {
+    const res = await apiVerifyEmail(email.trim().toLowerCase(), code);
     setStoredToken(res.token);
     setUser(res.user);
   }, []);
+
+  const resendVerification = useCallback(
+    (email: string, locale?: string) =>
+      apiResendVerification(email.trim().toLowerCase(), locale),
+    [],
+  );
 
   const logout = useCallback(async () => {
     await apiLogout();
@@ -159,8 +211,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     login,
     signup,
+    verifyEmail,
+    resendVerification,
     logout,
-  }), [user, isLoading, login, signup, logout]);
+  }), [user, isLoading, login, signup, verifyEmail, resendVerification, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

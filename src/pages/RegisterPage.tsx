@@ -1,49 +1,70 @@
 import React, { useState } from 'react';
-import { Redirect } from 'wouter';
+import { Redirect, useLocation } from 'wouter';
 import { useAuth, mapAuthError } from '../context/AuthContext';
+import { useLocale } from '../context/LocaleContext';
+import { AuthApiError } from '../services/authApi';
+import { setPending } from '../services/pendingVerification';
 import { AuthLayout, AuthLink } from '../components/auth/AuthLayout';
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
 
 export function RegisterPage() {
   const { signup, isAuthenticated } = useAuth();
+  const { t, locale } = useLocale();
+  const [, navigate] = useLocation();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
 
-  // Successful signup flips isAuthenticated and this Redirect navigates.
   if (isAuthenticated) return <Redirect to="/dashboard" />;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailError(null);
+    setUsernameError(null);
 
-    if (username.trim().length < 3) { setError('Username must be at least 3 characters'); return; }
-    if (!/^[a-zA-Z0-9_]+$/.test(username.trim())) {
-      setError('Username can only contain letters, numbers, and underscores');
-      return;
-    }
-    if (!email.trim()) { setError('Email is required'); return; }
-    if (password.length < 8) { setError('Password must be at least 8 characters'); return; }
-    if (password !== confirm) { setError('Passwords do not match'); return; }
+    if (username.trim().length < 3) { setError(t('auth.validation.usernameMin')); return; }
+    if (!/^[a-zA-Z0-9_]+$/.test(username.trim())) { setError(t('auth.validation.usernameChars')); return; }
+    if (!email.trim()) { setError(t('auth.validation.emailRequired')); return; }
+    if (password.length < 8) { setError(t('auth.validation.passwordMin')); return; }
+    if (password !== confirm) { setError(t('auth.validation.passwordMismatch')); return; }
 
+    if (loading) return;
     setLoading(true);
     try {
-      await signup(username, email, password);
+      const res = await signup(username, email, password, locale);
+      // No token yet — continue on the OTP screen. Only the email is kept.
+      setPending({
+        email: res.email ?? email.trim().toLowerCase(),
+        resendAt: Date.now() + (res.resendAfterSeconds ?? 60) * 1000,
+        expiresAt: Date.now() + (res.expiresInSeconds ?? 600) * 1000,
+      });
+      navigate('/verify-email');
     } catch (err) {
-      setError(mapAuthError(err));
+      if (err instanceof AuthApiError && err.code === 'EMAIL_EXISTS') {
+        setEmailError(t('auth.errors.emailExists'));
+      } else if (err instanceof AuthApiError && err.code === 'USERNAME_EXISTS') {
+        setUsernameError(t('auth.errors.usernameExists'));
+      } else if (err instanceof AuthApiError && err.code === 'ALREADY_EXISTS') {
+        setEmailError(t('auth.errors.alreadyExists'));
+      } else {
+        setError(mapAuthError(err, t));
+      }
       setLoading(false);
     }
   };
 
   return (
     <AuthLayout
-      title="Create account"
-      subtitle="Join Crypto Scanner for professional market analysis"
-      footer={<>Already have an account? <AuthLink href="/login">Sign in</AuthLink></>}
+      title={t('auth.register.title')}
+      subtitle={t('auth.register.subtitle')}
+      footer={<>{t('auth.register.haveAccount')} <AuthLink href="/login">{t('auth.register.signIn')}</AuthLink></>}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
@@ -54,7 +75,7 @@ export function RegisterPage() {
         )}
         <div className="space-y-2">
           <label htmlFor="reg-username" className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-            Username
+            {t('auth.username')}
           </label>
           <Input
             id="reg-username"
@@ -67,13 +88,15 @@ export function RegisterPage() {
             required
             minLength={3}
             maxLength={50}
+            aria-invalid={!!usernameError}
             className="h-11"
           />
+          {usernameError && <p className="text-xs" style={{ color: '#ef5350' }}>{usernameError}</p>}
         </div>
 
         <div className="space-y-2">
           <label htmlFor="reg-email" className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-            Email
+            {t('auth.email')}
           </label>
           <Input
             id="reg-email"
@@ -84,18 +107,20 @@ export function RegisterPage() {
             autoComplete="email"
             disabled={loading}
             required
+            aria-invalid={!!emailError}
             className="h-11"
           />
+          {emailError && <p className="text-xs" style={{ color: '#ef5350' }}>{emailError}</p>}
         </div>
 
         <div className="space-y-2">
           <label htmlFor="reg-password" className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-            Password
+            {t('auth.password')}
           </label>
           <Input
             id="reg-password"
             type="password"
-            placeholder="Min. 8 characters"
+            placeholder={t('auth.passwordPlaceholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
@@ -108,12 +133,12 @@ export function RegisterPage() {
 
         <div className="space-y-2">
           <label htmlFor="reg-confirm" className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
-            Confirm Password
+            {t('auth.confirmPassword')}
           </label>
           <Input
             id="reg-confirm"
             type="password"
-            placeholder="Repeat password"
+            placeholder={t('auth.confirmPlaceholder')}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             autoComplete="new-password"
@@ -125,7 +150,7 @@ export function RegisterPage() {
         </div>
 
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? 'Creating account…' : 'Create Account'}
+          {loading ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
       </form>
     </AuthLayout>
