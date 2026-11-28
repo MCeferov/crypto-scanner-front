@@ -1,10 +1,13 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useTradingChart } from '../../hooks/useTradingChart';
+import { useTrend4x4 } from '../../hooks/useTrend4x4';
+import { CHART_KLINE_LIMIT } from '../../services/klineBatchApi';
 import { ChartToolbar } from './ChartToolbar';
+import { Trend4x4Legend } from './Trend4x4Legend';
 import { DrawingToolbar } from './drawing/DrawingToolbar';
 import { DrawingLayer, type DrawingLayerHandle } from './drawing/DrawingLayer';
 import type { DrawingTool } from './drawing/drawingTypes';
-import type { ChartAsset, ChartTimeframe } from '../../types/chart';
+import { CHART_TIMEFRAMES, type ChartAsset, type ChartTimeframe } from '../../types/chart';
 import type { AssetType } from '../../types/asset';
 import type { Kline } from '../../services/binanceApi';
 import { formatAssetPrice } from '../../utils/formatters';
@@ -26,11 +29,23 @@ export function TradingChart({
   const {
     containerRef,
     timeframe, setTimeframe, settings, toggleIndicator, togglePanel, updateSettings,
-    toggleStudy, updateStudyParam, setAllIndicators, hasVolume,
+    toggleStudy, updateStudyParam, setAllIndicators, hasVolume, closedBarSeq,
     loading, error,
     legend, stInfo, zones, patterns, logScale, setLogScale, takeScreenshot,
     chartRef, mainSeriesRef, klinesRef, stDataRef,
   } = useTradingChart(asset, initialTimeframe, onKlinesLoaded);
+
+  // 4x4 Trend — hesablama backend-də; burada yalnız çəkilir
+  const trend = useTrend4x4({
+    chartRef,
+    symbol,
+    type,
+    interval: CHART_TIMEFRAMES.find(t => t.key === timeframe)?.binance ?? '1h',
+    limit: CHART_KLINE_LIMIT,
+    enabled: settings.trend4x4.enabled,
+    showSignals: settings.trend4x4.signals,
+    closedBarSeq,
+  });
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<DrawingLayerHandle>(null);
@@ -152,6 +167,17 @@ export function TradingChart({
                     {formatAssetPrice(stInfo.value, type)}
                   </b>
                 </div>
+              )}
+
+              {settings.trend4x4.enabled && (
+                <Trend4x4Legend
+                  status={trend.status}
+                  data={trend.data}
+                  error={trend.error}
+                  onRetry={trend.retry}
+                  showMtf={settings.trend4x4.mtf}
+                  type={type}
+                />
               )}
             </div>
           )}

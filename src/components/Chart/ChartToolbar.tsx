@@ -251,9 +251,10 @@ export function ChartToolbar({
   const currentType = CHART_TYPES.find(ct => ct.key === settings.candleMode) ?? CHART_TYPES[0];
   const enabledStudies = STUDIES.filter(d => settings.studies[d.key]?.enabled).length;
   const enabledCount =
-    INDICATOR_ROWS.filter(r => settings[r.key].enabled).length + enabledStudies;
-  // "Hamısı" düymələri üçün: mövcud olan bütün indikatorlar (rows + studies)
-  const totalIndicators = INDICATOR_ROWS.length + STUDIES.length;
+    INDICATOR_ROWS.filter(r => settings[r.key].enabled).length + enabledStudies
+    + (settings.trend4x4.enabled ? 1 : 0);
+  // "Hamısı" düymələri üçün: mövcud olan bütün indikatorlar (rows + studies + 4x4)
+  const totalIndicators = INDICATOR_ROWS.length + STUDIES.length + 1;
   const allEnabled = enabledCount >= totalIndicators;
 
   const signalCount = {
@@ -469,6 +470,36 @@ export function ChartToolbar({
                 })}
               </div>
             ))}
+
+            {/* 4x4 Trend — hesablama backend-də (GET /api/indicators/trend4x4) */}
+            <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
+            <SignalSectionLabel color="var(--chart-text-dim)">TREND SYSTEM</SignalSectionLabel>
+            <SignalCheckRow
+              checked={settings.trend4x4.enabled}
+              label="4x4 Trend"
+              title="Fast/Slow trend xətləri, BUY/SELL siqnalları və 4 timeframe trend cədvəli (server-side)"
+              onToggle={() => onUpdateSettings({
+                trend4x4: { ...settings.trend4x4, enabled: !settings.trend4x4.enabled },
+              })}
+            />
+            {settings.trend4x4.enabled && (
+              <div className="pl-6">
+                <SignalCheckRow
+                  checked={settings.trend4x4.signals}
+                  label="BUY / SELL markers"
+                  onToggle={() => onUpdateSettings({
+                    trend4x4: { ...settings.trend4x4, signals: !settings.trend4x4.signals },
+                  })}
+                />
+                <SignalCheckRow
+                  checked={settings.trend4x4.mtf}
+                  label="Multi-timeframe table"
+                  onToggle={() => onUpdateSettings({
+                    trend4x4: { ...settings.trend4x4, mtf: !settings.trend4x4.mtf },
+                  })}
+                />
+              </div>
+            )}
 
             <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
             <SignalSectionLabel color="var(--chart-text-dim)">ANALYSIS</SignalSectionLabel>

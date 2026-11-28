@@ -127,6 +127,8 @@ export interface IndicatorSettings {
     panel: boolean;
   };
   superTrend: { period: number; multiplier: number; enabled: boolean };
+  /** 4x4 Trend — hesablama backend-dədir, frontend yalnız çəkir */
+  trend4x4: { enabled: boolean; signals: boolean; mtf: boolean };
   signals: SignalEngineConfig;
   /** Supply/Demand zone + formasiya analizi */
   analysis: { supplyZones: boolean; demandZones: boolean; patterns: boolean };
@@ -152,6 +154,7 @@ export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
     oversold: 20, overbought: 80, enabled: false, panel: true,
   },
   superTrend: { period: 10, multiplier: 3, enabled: false },
+  trend4x4: { enabled: false, signals: true, mtf: true },
   signals: { ...DEFAULT_SIGNAL_CONFIG, enabled: false },
   analysis: { supplyZones: false, demandZones: false, patterns: false },
   studies: defaultStudySettings(),
@@ -194,6 +197,7 @@ export function loadChartSettings(): IndicatorSettings {
       volume: { ...base.volume, ...saved.volume },
       stochRsi: { ...base.stochRsi, ...saved.stochRsi },
       superTrend: { ...base.superTrend, ...saved.superTrend },
+      trend4x4: { ...base.trend4x4, ...saved.trend4x4 },
       signals: {
         ...base.signals,
         ...saved.signals,

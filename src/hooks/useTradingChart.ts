@@ -155,6 +155,11 @@ export function useTradingChart(
   const [patterns, setPatterns] = useState<ChartPattern[]>([]);
   /** Aktivin kline-larında real həcm varmı — forex-də olmur */
   const [hasVolume, setHasVolume] = useState(true);
+  /**
+   * Hər bağlanmış şamda (WebSocket `x: true`) artır. Backend-dən gələn
+   * indikatorlar (4x4 Trend) bunu izləyib təzə nəticə istəyir.
+   */
+  const [closedBarSeq, setClosedBarSeq] = useState(0);
   const hoveringRef = useRef(false);
 
   settingsRef.current = settings;
@@ -500,6 +505,7 @@ export function useTradingChart(
 
     if (isClosed) {
       applySeries(klines, s);
+      setClosedBarSeq(n => n + 1);
     }
   }, [applySeries]);
 
@@ -690,6 +696,7 @@ export function useTradingChart(
       macd: { ...prev.macd, enabled: on },
       stochRsi: { ...prev.stochRsi, enabled: on },
       superTrend: { ...prev.superTrend, enabled: on },
+      trend4x4: { ...prev.trend4x4, enabled: on },
       analysis: { supplyZones: on, demandZones: on, patterns: on },
       studies: Object.fromEntries(
         Object.entries(prev.studies).map(([k, v]) => [k, { ...v, enabled: on }]),
@@ -720,6 +727,7 @@ export function useTradingChart(
     zones,
     patterns,
     hasVolume,
+    closedBarSeq,
     logScale,
     setLogScale,
     takeScreenshot,
