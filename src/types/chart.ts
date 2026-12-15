@@ -105,6 +105,34 @@ export const DEFAULT_SIGNAL_CONFIG: SignalEngineConfig = {
   sell: participation(true),
 };
 
+/**
+ * "Siqnal Cəmi" — seçilmiş indikatorların istiqamətlərinin cəmi (səsvermə).
+ * Mövcud confluence mühərrikindən (signals) tam ayrıdır: onu dəyişmir, öz
+ * markerlərini qoyur. Yalnız icazəsi olan istifadəçilərə görünür.
+ */
+export interface CompositeConfig {
+  enabled: boolean;
+  /** Səsverməyə qatılan indikatorlar (SIGNAL_INDICATORS açarları) */
+  members: SignalParticipation;
+  /** |skor| >= buyLevel → BUY / SELL (0–100) */
+  buyLevel: number;
+  /** |skor| >= strongLevel → STRONG BUY / STRONG SELL (0–100) */
+  strongLevel: number;
+  /** Keçmiş test: siqnaldan neçə şam sonra nəticə ölçülür */
+  horizon: number;
+  /** Skor histoqramını ayrıca paneldə göstər */
+  pane: boolean;
+}
+
+export const DEFAULT_COMPOSITE_CONFIG: CompositeConfig = {
+  enabled: false,
+  members: participation(true),
+  buyLevel: 50,
+  strongLevel: 80,
+  horizon: 10,
+  pane: true,
+};
+
 export interface IndicatorSettings {
   candleMode: CandleMode;
   rsi: {
@@ -134,6 +162,7 @@ export interface IndicatorSettings {
   analysis: { supplyZones: boolean; demandZones: boolean; patterns: boolean };
   /** Kitabxana indikatorları — registr açarına görə vəziyyət + parametrlər */
   studies: StudySettings;
+  composite: CompositeConfig;
 }
 
 /**
@@ -158,6 +187,7 @@ export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
   signals: { ...DEFAULT_SIGNAL_CONFIG, enabled: false },
   analysis: { supplyZones: false, demandZones: false, patterns: false },
   studies: defaultStudySettings(),
+  composite: DEFAULT_COMPOSITE_CONFIG,
 };
 
 const SETTINGS_STORAGE_KEY = 'chart:settings:v1';
@@ -206,6 +236,11 @@ export function loadChartSettings(): IndicatorSettings {
       },
       analysis: { ...base.analysis, ...saved.analysis },
       studies,
+      composite: {
+        ...base.composite,
+        ...saved.composite,
+        members: { ...base.composite.members, ...saved.composite?.members },
+      },
     };
   } catch {
     return base;

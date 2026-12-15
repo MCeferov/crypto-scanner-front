@@ -33,6 +33,12 @@ import { STUDIES, computeStudy } from '../indicators/library/studies';
 import type { StudyPlot } from '../indicators/library/types';
 import { computeAllChartSeries, displayKlinesForCandles, klinesToCloseLine, toChartTime } from '../utils/chartSeries';
 import { computeConfluenceMarkers } from '../indicators/confluenceSignals';
+import {
+  computeComposite,
+  compositeHistogram,
+  compositeMarkers,
+  type CompositeResult,
+} from '../indicators/compositeSignal';
 import { detectChartZones, type ChartZone } from '../indicators/chartZones';
 import { detectChartPatterns, type ChartPattern } from '../indicators/patterns';
 
@@ -112,6 +118,8 @@ export function useTradingChart(
   onKlinesLoaded?: (interval: string, klines: Kline[]) => void,
   /** Hər canlı şam yeniləməsi (formalaşan şam daxil) — FAST rejim üçün */
   onLiveKline?: (interval: string, kline: Kline, isClosed: boolean) => void,
+  /** "Siqnal Cəmi" kompozit indikatoru — yalnız icazəli istifadəçidə hesablanır */
+  compositeAllowed = false,
 ) {
   const { symbol, type } = asset;
   const { resolvedTheme } = useTheme();
@@ -134,6 +142,11 @@ export function useTradingChart(
   const stochKRef = useRef<ISeriesApi<'Line'> | null>(null);
   const stochDRef = useRef<ISeriesApi<'Line'> | null>(null);
   const signalMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const compositeMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const compositeAllowedRef = useRef(compositeAllowed);
+  compositeAllowedRef.current = compositeAllowed;
+  /** Siqnal Cəmi nəticəsi — statistika paneli üçün */
+  const [composite, setComposite] = useState<CompositeResult | null>(null);
 
   const paneMapRef = useRef<{ rsi: number; macd: number; stoch: number }>({ rsi: -1, macd: -1, stoch: -1 });
   /** Registr indikatorlarının seriyaları — hər yenidən çəkilişdə tam silinir */
@@ -262,6 +275,8 @@ export function useTradingChart(
     // --- Pane 0: Main chart (candles / heikin ashi / line / area) ---
     signalMarkersRef.current?.detach();
     signalMarkersRef.current = null;
+    compositeMarkersRef.current?.detach();
+    compositeMarkersRef.current = null;
     removeSeriesSafe(chart, candleSeriesRef);
     if (s.candleMode === 'line') {
       const line = chart.addSeries(LineSeries, {
@@ -297,6 +312,14 @@ export function useTradingChart(
     const confluenceMarkers = computeConfluenceMarkers(klines, s);
     if (confluenceMarkers.length && candleSeriesRef.current) {
       signalMarkersRef.current = createSeriesMarkers(candleSeriesRef.current, confluenceMarkers);
+    }
+
+    // Siqnal Cəmi — ayrıca marker qatı; confluence markerlərinə toxunmur
+    const comp = compositeAllowedRef.current ? computeComposite(klines, s) : null;
+    setComposite(comp);
+    const compMarkers = compositeMarkers(comp);
+    if (compMarkers.length && candleSeriesRef.current) {
+      compositeMarkersRef.current = createSeriesMarkers(candleSeriesRef.current, compMarkers);
     }
 
     if (!hoveringRef.current) {
@@ -438,6 +461,34 @@ export function useTradingChart(
           axisLabelVisible: true,
           title: level.title ?? '',
         });
+      }
+    }
+
+    // ── Siqnal Cəmi skor paneli (−100 … +100) ──
+    if (comp && s.composite.pane) {
+      const data = compositeHistogram(klines, comp);
+      if (data.length) {
+        const pane = chart.addPane();
+        const idx = pane.paneIndex();
+        pane.setHeight(90);
+        const hist = chart.addSeries(HistogramSeries, {
+          title: 'Σ Siqnal Cəmi',
+          priceLineVisible: false,
+          lastValueVisible: true,
+          autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }),
+        }, idx);
+        hist.setData(data);
+        studySeriesRef.current.push(hist);
+        const lv = Math.min(100, Math.max(1, s.composite.buyLevel));
+        const sv = Math.min(100, Math.max(lv, s.composite.strongLevel));
+        for (const [price, color] of [
+          [sv, 'rgba(0,200,83,0.6)'], [lv, 'rgba(38,166,154,0.5)'],
+          [-lv, 'rgba(239,83,80,0.5)'], [-sv, 'rgba(213,0,0,0.6)'],
+        ] as const) {
+          hist.createPriceLine({
+            price, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '',
+          });
+        }
       }
     }
 
@@ -594,6 +645,7 @@ export function useTradingChart(
       chart.remove();
       chartRef.current = null;
       signalMarkersRef.current = null;
+      compositeMarkersRef.current = null;
       studySeriesRef.current = [];
       paneMapRef.current = { rsi: -1, macd: -1, stoch: -1 };
     };
@@ -643,7 +695,7 @@ export function useTradingChart(
     if (klinesRef.current.length > 0) {
       applySeries(klinesRef.current, settings);
     }
-  }, [settings, applySeries]);
+  }, [settings, applySeries, compositeAllowed]);
 
   useEffect(() => {
     if (!symbol || type !== 'crypto') {
@@ -764,5 +816,7 @@ export function useTradingChart(
     mainSeriesRef: candleSeriesRef,
     klinesRef,
     stDataRef,
+    /** Siqnal Cəmi nəticəsi (icazə yoxdursa və ya sönülüdürsə null) */
+    composite,
   };
 }

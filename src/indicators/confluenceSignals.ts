@@ -85,7 +85,7 @@ const BUILTIN_DIR_BUILDERS: Record<string, (klines: Kline[], s: IndicatorSetting
  * DİQQƏT: iştirak indikatorun qrafikdə GÖRÜNMƏSİNDƏN asılı deyil — MACD-ni
  * panel açmadan da siqnala qata bilərsən (mövcud davranış belədir).
  */
-function buildDirs(key: string, klines: Kline[], s: IndicatorSettings): SignalDir[] | null {
+export function buildDirs(key: string, klines: Kline[], s: IndicatorSettings): SignalDir[] | null {
   const builtin = BUILTIN_DIR_BUILDERS[key];
   if (builtin) return builtin(klines, s);
 
@@ -95,12 +95,12 @@ function buildDirs(key: string, klines: Kline[], s: IndicatorSettings): SignalDi
 }
 
 /** Kline-larda real həcm varmı — Yahoo forex-də həmişə 0 olur */
-function hasRealVolume(klines: Kline[]): boolean {
+export function hasRealVolume(klines: Kline[]): boolean {
   return klines.some(k => (k.volume ?? 0) > 0);
 }
 
 /** Açar tanınırmı — köhnə yaddaşda qalmış naməlum açar mühərriki sındırmasın */
-function isKnownKey(key: string): boolean {
+export function isKnownKey(key: string): boolean {
   return BUILTIN_DIR_BUILDERS[key] !== undefined || typeof STUDY_BY_KEY[key]?.signal === 'function';
 }
 

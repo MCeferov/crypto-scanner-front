@@ -155,3 +155,9 @@ export async function fetchMe(): Promise<AuthUser> {
   const data = await authFetch<MeResponse>('/api/auth/me');
   return data.user;
 }
+
+/** Gated features granted to the signed-in user (e.g. "composite"). */
+export async function fetchFeatures(): Promise<string[]> {
+  const res = await authFetch<{ features: string[] }>('/api/auth/features', { method: 'GET' });
+  return Array.isArray(res.features) ? res.features : [];
+}

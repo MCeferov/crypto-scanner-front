@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CandlestickChart, LineChart, AreaChart, ChevronDown,
-  SlidersHorizontal, Camera, Maximize2, Check, Settings2, Zap, Eye, EyeOff,
+  SlidersHorizontal, Camera, Maximize2, Check, Settings2, Zap, Eye, EyeOff, Sigma,
 } from 'lucide-react';
 import { STUDIES, STUDY_GROUP_LABELS } from '../../indicators/library/studies';
 import type { StudyGroup } from '../../indicators/library/types';
@@ -31,6 +31,8 @@ interface ChartToolbarProps {
   onToggleLogScale: () => void;
   onScreenshot: () => void;
   onFullscreen: () => void;
+  /** "Siqnal Cəmi" yalnız icazəli istifadəçidə görünür */
+  compositeAllowed?: boolean;
 }
 
 const CHART_TYPES: { key: CandleMode; label: string; icon: React.ReactNode }[] = [
@@ -227,7 +229,7 @@ function SignalSectionLabel({ children, color }: { children: React.ReactNode; co
 export function ChartToolbar({
   timeframe, onTimeframeChange, settings, onToggleIndicator, onUpdateSettings,
   onToggleStudy, onUpdateStudyParam, onSetAllIndicators, hasVolume,
-  logScale, onToggleLogScale, onScreenshot, onFullscreen,
+  logScale, onToggleLogScale, onScreenshot, onFullscreen, compositeAllowed = false,
 }: ChartToolbarProps) {
   const [typeOpen, setTypeOpen] = useState(false);
   const [indOpen, setIndOpen] = useState(false);
@@ -238,6 +240,12 @@ export function ChartToolbar({
   const typeRef = useClickOutside(typeOpen, () => setTypeOpen(false));
   const indRef = useClickOutside(indOpen, () => setIndOpen(false));
   const sigRef = useClickOutside(sigOpen, () => setSigOpen(false));
+  const [compOpen, setCompOpen] = useState(false);
+  const compRef = useClickOutside(compOpen, () => setCompOpen(false));
+  const comp = settings.composite;
+  const updateComp = (p: Partial<IndicatorSettings['composite']>) =>
+    onUpdateSettings({ composite: { ...comp, ...p } });
+  const compCount = SIGNAL_INDICATORS.filter(i => comp.members[i.key]).length;
 
   const toggleSignal = (side: 'buy' | 'sell', key: SignalIndicatorKey) => {
     onUpdateSettings({
@@ -582,6 +590,62 @@ export function ChartToolbar({
           </MenuSurface>
         )}
       </div>
+
+      {/* Siqnal Cəmi — icazəli istifadəçilər üçün kompozit indikator */}
+      {compositeAllowed && (
+        <div className="relative" ref={compRef}>
+          <ToolButton active={compOpen || comp.enabled} onClick={() => setCompOpen(o => !o)} title="Siqnal Cəmi (kompozit indikator)">
+            <Sigma size={14} />
+            <span className="hidden sm:inline">Cəm</span>
+          </ToolButton>
+          {compOpen && (
+            <MenuSurface width={290} maxHeight={480}>
+              <SignalCheckRow
+                checked={comp.enabled}
+                label="Siqnal Cəmi"
+                onToggle={() => updateComp({ enabled: !comp.enabled })}
+              />
+              <div className="px-3 py-1.5 text-[10px] leading-snug" style={{ color: 'var(--chart-text-dim)' }}>
+                Seçilmiş indikatorların AL/SAT səsləri toplanır: skor −100…+100.
+                Skor BUY həddindən yuxarı = <b>BUY</b>, STRONG həddindən yuxarı = <b>STRONG BUY</b>
+                (SELL üçün tərsi). Qərar mühərrikini dəyişmir. Altda keçmiş nəticələr görünür.
+              </div>
+              <div className="px-3 py-1.5 space-y-1.5">
+                <NumInput label="BUY / SELL həddi" value={comp.buyLevel} min={1} max={100}
+                  onChange={v => updateComp({ buyLevel: v, strongLevel: Math.max(v, comp.strongLevel) })} />
+                <NumInput label="STRONG həddi" value={comp.strongLevel} min={1} max={100}
+                  onChange={v => updateComp({ strongLevel: Math.max(v, comp.buyLevel) })} />
+                <NumInput label="Test: neçə şam sonra" value={comp.horizon} min={1} max={200}
+                  onChange={v => updateComp({ horizon: v })} />
+              </div>
+              <SignalCheckRow
+                checked={comp.pane}
+                label="Skor panelini göstər"
+                dim={!comp.enabled}
+                onToggle={() => updateComp({ pane: !comp.pane })}
+              />
+              <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
+              <SignalSectionLabel color="var(--accent)">
+                İŞTİRAKÇILAR · {compCount} seçili
+              </SignalSectionLabel>
+              {SIGNAL_INDICATORS.map(ind => {
+                const blocked = ind.needsVolume === true && !hasVolume;
+                return (
+                  <SignalCheckRow
+                    key={`comp-${ind.key}`}
+                    checked={Boolean(comp.members[ind.key]) && !blocked}
+                    label={blocked ? `${ind.label} — həcm yoxdur` : ind.label}
+                    title={blocked ? 'Bu aktivdə həcm məlumatı yoxdur' : ind.note}
+                    dim={!comp.enabled || blocked}
+                    disabled={blocked}
+                    onToggle={() => updateComp({ members: { ...comp.members, [ind.key]: !comp.members[ind.key] } })}
+                  />
+                );
+              })}
+            </MenuSurface>
+          )}
+        </div>
+      )}
 
       <span className="flex-1" />
 

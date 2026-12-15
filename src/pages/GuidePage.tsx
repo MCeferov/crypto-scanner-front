@@ -14,7 +14,8 @@ type Block =
   | { list: (string | [string, string])[] }
   | { steps: string[] }
   | { tip: string }
-  | { warn: string };
+  | { warn: string }
+  | { table: { head: string[]; rows: string[][] } };
 
 interface Item {
   id: string;
@@ -67,6 +68,136 @@ const GUIDE: Group[] = [
               ['Skor', '0–100 arası texniki uyğunluq göstəricisi. Qazanma ehtimalı DEYİL.'],
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'workflow',
+    title: 'Necə istifadə etməli (iş prinsipi)',
+    intro: 'Bölmələrin nə olduğunu yox, onlarla NECƏ işləməyi izah edir: nəyi izləmək, hansı siqnalda nə etmək və növbəti siqnalın gəlmə ehtimalı. Rəqəmlər real tarixçədən hesablanıb (aşağıda mənbə var).',
+    items: [
+      {
+        id: 'daily-routine',
+        title: 'Gündəlik iş axını',
+        body: [
+          {
+            steps: [
+              'Əvvəlcə coin-i və interval-ı (1h və ya 4h tövsiyə olunur) seçin.',
+              '"Strategy Tester" → "Server backtest" açın, 5 000–10 000 şamla test edin. Profit Factor 1-dən kiçikdirsə bu coin + interval cütlüyü ilə işləməyin — başqasını yoxlayın.',
+              'Uyğun cütlük tapdınızsa "Email bildirişləri"ndən həmin interval üçün CONFIRMED siqnallara abunə olun (Min skor 70+). İndi saytda oturmağa ehtiyac yoxdur.',
+              'Email gələndə saytı açın və aşağıdakı "Siqnal gələndə yoxlama siyahısı"nı keçin.',
+              'Əməliyyata girdinizsə yalnız TP1, Stop və əks siqnalı izləyin (cədvələ baxın).',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'signal-actions',
+        title: 'Hansı siqnal gələndə nə etməli',
+        body: [
+          {
+            table: {
+              head: ['Siqnal', 'Nə deməkdir', 'Nə etməli'],
+              rows: [
+                ['EARLY (erkən)', 'Şərtlər yaranmağa başlayıb, hələ təsdiq yoxdur.', 'DİQQƏTLİ OLUN, amma GİRMƏYİN. Qrafikə baxın, planı hazırlayın, CONFIRMED gözləyin.'],
+                ['CONFIRMED (təsdiqli)', 'Bütün əsas şərtlər ödənib — qərar nöqtəsi.', 'Yoxlama siyahısını keçin. Hamısı uyğundursa plandakı Entry / Stop / TP ilə girin.'],
+                ['TP1 vuruldu', 'Birinci hədəfə çatıldı.', 'Mövqenin bir hissəsini bağlayın (məs. 50%) və stopu giriş qiymətinə (break-even) çəkin.'],
+                ['TP2 / TP3 vuruldu', 'Növbəti hədəflər.', 'Daha bir hissə bağlayın; qalanını trailing stop ilə saxlaya bilərsiniz.'],
+                ['STOP vuruldu', 'Ssenari işləmədi.', 'Mövqe bağlanır. Yenidən "qisas" üçün girməyin — növbəti CONFIRMED-i gözləyin.'],
+                ['Əks CONFIRMED', 'Sistem tərsi istiqamətdə təsdiqli siqnal verdi.', 'Açıq mövqeyi bağlayın (tərsinə çevirmək məcburi deyil).'],
+                ['Trend / rejim dəyişməsi', 'Bazarın xarakteri dəyişdi.', 'Açıq mövqeyə yenidən baxın, stopu sıxlaşdırmağı düşünün. Yeni giriş üçün siqnal deyil.'],
+              ],
+            },
+          },
+        ],
+      },
+      {
+        id: 'next-signal-odds',
+        title: 'Növbəti siqnalın gəlmə ehtimalı',
+        body: [
+          { p: 'Bir siqnal gələndən sonra tarixdə adətən nə baş verib (təxmini, bütün coin və intervallar üzrə orta):' },
+          {
+            table: {
+              head: ['Siqnaldan sonra', 'Ehtimal', 'Mənası'],
+              rows: [
+                ['EARLY → 10 şam ərzində CONFIRMED (eyni tərəf)', '≈ 10%', 'Gəlirsə adətən 4–5 şam sonra. EARLY-lərin çoxu təsdiqlənmir.'],
+                ['EARLY → əvvəlcə əks siqnal', '≈ 21%', 'Hər 5 EARLY-dən biri tərsinə dönür.'],
+                ['EARLY → heç nə olmur', '≈ 69%', 'Ən çox rast gəlinən nəticə — ona görə EARLY-də girmək olmaz.'],
+                ['CONFIRMED → 10 şam ərzində əks siqnal', '≈ 9%', 'Təsdiqli siqnal nadir hallarda tez tərsinə dönür.'],
+                ['CONFIRMED → TP1-ə çatır', '≈ 51%', 'Təxminən yarı halda.'],
+                ['TP1-dən sonra → TP2-yə çatır', '≈ 32%', 'TP1-dən sonra mənfəəti qismən götürmək buna görə vacibdir.'],
+                ['TP2-dən sonra → TP3-ə çatır', '≈ 47%', ''],
+                ['Bütün əməliyyatların qazanma faizi', '≈ 42%', '15m: 37%, 1h: 43%, 4h: 48% — interval böyüdükcə nəticə yaxşılaşır.'],
+              ],
+            },
+          },
+          { warn: 'Standart (Balanced) ayarlarla tarixdə orta nəticə MƏNFİ olub (əməliyyat başına təxminən −0.26R). Yəni sistem "kor-koranə hər siqnala gir" üçün deyil — filtr və idarəetmə ilə istifadə üçündür. Hər coin və interval fərqlidir, ona görə əvvəlcə Server backtest edin.' },
+          { p: 'Mənbə: BTC, ETH, SOL, BNB, XRP, DOGE, ADA, LINK; 15m (6 000 şam), 1h (5 000), 4h (3 000); Balanced ayarlar; 8 514 EARLY və 1 012 CONFIRMED siqnal, 1 010 əməliyyat. Hesablama tarixi: dekabr 2026. Keçmiş nəticə gələcəyə zəmanət deyil.' },
+        ],
+      },
+      {
+        id: 'entry-checklist',
+        title: 'Siqnal gələndə yoxlama siyahısı',
+        body: [
+          { p: 'CONFIRMED gəldikdə girməzdən əvvəl bunları yoxlayın. 2-dən çox "yox" varsa — keçin.' },
+          {
+            list: [
+              ['Interval', '1h və ya 4h-dırmı? 15m-də nəticələr ən zəifdir.'],
+              ['Backtest', 'Bu coin + interval üçün Server backtest Profit Factor > 1 idimi?'],
+              ['Multi-Timeframe', 'Böyük interval(lar) eyni istiqaməti göstərirmi?'],
+              ['R:R', 'Ticarət planında R:R ən azı 1.5–2-dirmi?'],
+              ['Skor', '75+ daha yaxşıdır (tarixdə 75+ siqnallar bir az daha çox qazanıb: 44% vs 41%) — amma skor tək başına qərar deyil.'],
+              ['AI analiz', 'Flip risk YÜKSƏK deyil və Confidence 60%+ olmalıdır.'],
+              ['Xəbər', 'Yaxın saatlarda mühüm xəbər (FED, CPI və s.) yoxdur?'],
+            ],
+          },
+          { tip: 'Risk qaydası: bir əməliyyatda balansın 1–2%-dən çoxunu riskə atmayın. Parametrlərdə Balans və Risk / əməliyyat yazsanız mövqe ölçüsünü sistem özü hesablayır.' },
+        ],
+      },
+      {
+        id: 'what-to-watch',
+        title: 'Nəyi izləməli, nəyə fikir verməməli',
+        body: [
+          {
+            list: [
+              ['İzləyin', 'CONFIRMED siqnallar, TP1/Stop xəbərdarlıqları, Multi-Timeframe, AI Flip risk.'],
+              ['Yalnız fon üçün', 'EARLY siqnallar, ayrı-ayrı indikatorların BUY/SELL göstərişləri, Market analizi — "hazırlıq" üçündür, giriş üçün yox.'],
+              ['Fikir verməyin', 'Hər şamda dəyişən rəqəmlər (canlı skor, cari şam). Siqnallar yalnız bağlanmış şamda yaranır.'],
+            ],
+          },
+        ],
+      },
+      {
+        id: 'composite',
+        title: 'Siqnal Cəmi (Σ) — kompozit indikator',
+        badge: 'Σ CƏM',
+        body: [
+          { p: 'Qrafikin üst panelindəki "Cəm" düyməsi. Yalnız icazə verilmiş hesablarda görünür. RSI, MACD, Stoch RSI, Supertrend, Heikin Ashi (və seçdiyiniz digər indikatorlar) hər biri AL və ya SAT "səsi" verir; Siqnal Cəmi bu səsləri toplayır.' },
+          {
+            list: [
+              ['Skor', '−100 … +100. +100 = hamısı AL, −100 = hamısı SAT, 0 = bərabər.'],
+              ['BUY / SELL', 'skor BUY həddindən (standart 50) yuxarı / aşağı.'],
+              ['STRONG BUY / STRONG SELL', 'skor STRONG həddindən (standart 80) yuxarı / aşağı — demək olar ki, bütün indikatorlar razıdır.'],
+              ['Qrafikdə', '"Σ BUY", "Σ STRONG SELL" və s. oxlar; istəsəniz aşağıda skor paneli (rəngli sütunlar).'],
+            ],
+          },
+          {
+            steps: [
+              '"Cəm" menyusunda "Siqnal Cəmi"ni yandırın.',
+              'İştirakçı indikatorları seçin, hədləri və "Test: neçə şam sonra" dəyərini yazın.',
+              'Qrafikin altındakı "Σ Siqnal Cəmi" zolağında cari vəziyyəti və "Keçmiş test" cədvəlini görün.',
+              'Coin və ya interval dəyişdikcə test yenidən hesablanır — hansı kombinasiyanın tarixdə işlədiyini müqayisə edin.',
+            ],
+          },
+          {
+            list: [
+              ['Düz çıxıb %', 'siqnaldan N şam sonra qiymət siqnal istiqamətində olub.'],
+              ['Orta hərəkət', 'N şam sonra orta qiymət dəyişməsi (siqnal istiqamətinə görə; müsbət = yaxşı).'],
+              ['Siqnaldan siqnala', 'BUY-da alıb əks SELL-də satsaydınız: əməliyyat sayı, qazanc faizi, cəmi nəticə və PF.'],
+            ],
+          },
+          { warn: 'Bu indikator Qərar mühərrikini dəyişmir və ondan ayrıdır. Test qrafikdə yüklənmiş şamlarla, komissiyasız və stopsuz hesablanır — yalnız müqayisə üçündür, investisiya tövsiyəsi deyil.' },
         ],
       },
     ],
@@ -376,6 +507,7 @@ function blockText(b: Block): string {
   if ('tip' in b) return b.tip;
   if ('warn' in b) return b.warn;
   if ('steps' in b) return b.steps.join(' ');
+  if ('table' in b) return [...b.table.head, ...b.table.rows.flat()].join(' ');
   return b.list.map(x => (Array.isArray(x) ? x.join(' ') : x)).join(' ');
 }
 
@@ -391,6 +523,30 @@ function BlockView({ b }: { b: Block }) {
       }}>
         <b style={{ color: warn ? '#f3a52f' : '#26a69a' }}>{warn ? 'Diqqət: ' : 'Məsləhət: '}</b>
         {warn ? (b as { warn: string }).warn : (b as { tip: string }).tip}
+      </div>
+    );
+  }
+  if ('table' in b) {
+    return (
+      <div className="overflow-x-auto rounded-lg" style={{ border: '1px solid var(--border)' }}>
+        <table className="w-full text-sm" style={{ color: 'var(--text)' }}>
+          <thead>
+            <tr style={{ background: 'var(--elevated)' }}>
+              {b.table.head.map((h, i) => (
+                <th key={i} className="text-left px-3 py-2 text-xs font-semibold" style={{ color: 'var(--dim)' }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {b.table.rows.map((r, i) => (
+              <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+                {r.map((c, j) => (
+                  <td key={j} className={`px-3 py-2 align-top leading-relaxed ${j === 0 ? 'font-semibold whitespace-nowrap' : ''}`}>{c}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     );
   }

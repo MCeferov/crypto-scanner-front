@@ -5,6 +5,8 @@ import { useEngineChartOverlay } from '../../hooks/useEngineChartOverlay';
 import { CHART_KLINE_LIMIT } from '../../services/klineBatchApi';
 import { ChartToolbar } from './ChartToolbar';
 import { Trend4x4Legend } from './Trend4x4Legend';
+import { CompositeStatsBar } from './CompositeStatsBar';
+import { useFeatures } from '../../hooks/useFeatures';
 import { DrawingToolbar } from './drawing/DrawingToolbar';
 import { DrawingLayer, type DrawingLayerHandle } from './drawing/DrawingLayer';
 import type { DrawingTool } from './drawing/drawingTypes';
@@ -29,14 +31,16 @@ export function TradingChart({
   onLiveKline,
 }: TradingChartProps) {
   const asset: ChartAsset = { symbol, type };
+  // Siqnal Cəmi — yalnız "composite" icazəsi verilmiş istifadəçilər
+  const compositeAllowed = useFeatures().has('composite');
   const {
     containerRef,
     timeframe, setTimeframe, settings, toggleIndicator, togglePanel, updateSettings,
     toggleStudy, updateStudyParam, setAllIndicators, hasVolume, closedBarSeq,
     loading, error,
     legend, stInfo, zones, patterns, logScale, setLogScale, takeScreenshot,
-    chartRef, mainSeriesRef, klinesRef, stDataRef,
-  } = useTradingChart(asset, initialTimeframe, onKlinesLoaded, onLiveKline);
+    chartRef, mainSeriesRef, klinesRef, stDataRef, composite,
+  } = useTradingChart(asset, initialTimeframe, onKlinesLoaded, onLiveKline, compositeAllowed);
 
   // 4x4 Trend — hesablama backend-də; burada yalnız çəkilir
   const trend = useTrend4x4({
@@ -108,6 +112,7 @@ export function TradingChart({
         onToggleLogScale={() => setLogScale(v => !v)}
         onScreenshot={takeScreenshot}
         onFullscreen={handleFullscreen}
+        compositeAllowed={compositeAllowed}
       />
 
       <div className="flex flex-1 min-h-[500px]">
@@ -229,6 +234,8 @@ export function TradingChart({
           />
         </div>
       </div>
+
+      {compositeAllowed && composite && <CompositeStatsBar result={composite} />}
 
       <div
         className="px-3 py-1.5 border-t text-[10px]"
