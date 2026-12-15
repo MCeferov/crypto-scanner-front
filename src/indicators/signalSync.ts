@@ -350,6 +350,12 @@ export function leaderWeightMultiplier(voteLabel: string, sync: SignalSyncResult
   const labels = map[sync.syncLeaderId] ?? [sync.syncLeader];
   // Prefix uyğunluğu — "RSI" lideri "Stoch RSI" səsini yanlışlıqla gücləndirməsin
   const vote = voteLabel.toLowerCase();
-  if (labels.some(l => vote.startsWith(l.toLowerCase()))) return 1.45;
+  // Əvvəl lider (ƏN KÖHNƏ siqnal) yaşından asılı olmayaraq 1.45× çəki alırdı —
+  // 20 şam əvvəlki siqnal ən çox çəki alırdı. İndi bonus yaşla sönür
+  // (signal decay): 1 şam → 1.45×, 3 şam → ~1.22×, 9 şam → ~1.03×.
+  if (labels.some(l => vote.startsWith(l.toLowerCase()))) {
+    const age = Math.max(0, sync.syncLeaderCandles - 1);
+    return 1 + 0.45 * Math.pow(0.5, age / 2);
+  }
   return 1;
 }

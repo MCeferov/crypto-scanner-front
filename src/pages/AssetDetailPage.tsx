@@ -5,7 +5,8 @@ import { useMarket } from '../context/MarketContext';
 import { useT } from '../context/LocaleContext';
 import { TradingChart } from '../components/Chart/TradingChart';
 import { CoinHeader } from '../components/CoinDetail/CoinHeader';
-import { AIAnalysisPanel } from '../components/CoinDetail/AIAnalysisPanel';
+import { DetailSidebar, useChartFeed } from '../components/Engine/DetailSidebar';
+import { useEngineSettings } from '../indicators/engine/store';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { LanguageSwitcher } from '../components/Controls/LanguageSwitcher';
 import { analyzeFromCoin } from '../services/aiAnalysis';
@@ -28,10 +29,14 @@ export function AssetDetailPage() {
     [coins, type, symbol],
   );
 
-  const handleKlinesLoaded = useCallback((interval: string, klines: Kline[]) => {
-    if (!asset) return;
-    syncAssetKlines(asset.id, { [interval]: klines });
-  }, [asset, syncAssetKlines]);
+  const assetIdForSync = asset?.id ?? null;
+  const syncKlines = useCallback((interval: string, klines: Kline[]) => {
+    if (!assetIdForSync) return;
+    syncAssetKlines(assetIdForSync, { [interval]: klines });
+  }, [assetIdForSync, syncAssetKlines]);
+  const feed = useChartFeed(syncKlines);
+  const [engineSettings] = useEngineSettings();
+  const sideLeft = engineSettings.panelSide === 'left';
 
   // Fetch fresh klines ONCE per asset id. Depending on the `asset` object
   // itself would loop forever: syncAssetKlines produces a new coin object,
@@ -102,28 +107,31 @@ export function AssetDetailPage() {
           {t('detail.notFound')}
         </div>
       ) : (
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className={`flex flex-1 min-h-0 overflow-hidden ${sideLeft ? 'flex-row-reverse' : ''}`}>
           <div className="flex-1 min-w-0 flex flex-col p-3">
             <TradingChart
               symbol={chartSymbol}
               type={type}
               initialTimeframe={initialTimeframe}
-              onKlinesLoaded={handleKlinesLoaded}
+              onKlinesLoaded={feed.onKlinesLoaded}
+              onLiveKline={feed.onLiveKline}
             />
           </div>
 
           <div
-            className="w-[300px] shrink-0 border-l overflow-hidden hidden lg:block"
+            className={`w-[360px] shrink-0 ${sideLeft ? 'border-r' : 'border-l'} overflow-hidden hidden lg:block`}
             style={{ borderColor: 'var(--chart-border)', background: 'var(--chart-bg)' }}
           >
-            <AIAnalysisPanel analysis={analysis} coin={asset} loading={!asset.indicatorsLoaded} />
+            <DetailSidebar coin={asset} analysis={analysis} loading={!asset.indicatorsLoaded}
+              live={feed.live} chartInterval={feed.chartInterval} />
           </div>
         </div>
       )}
 
       {asset && (
-        <div className="lg:hidden border-t max-h-[240px] overflow-y-auto" style={{ borderColor: 'var(--chart-border)' }}>
-          <AIAnalysisPanel analysis={analysis} coin={asset} loading={!asset.indicatorsLoaded} />
+        <div className="lg:hidden border-t h-[320px] overflow-hidden" style={{ borderColor: 'var(--chart-border)' }}>
+          <DetailSidebar coin={asset} analysis={analysis} loading={!asset.indicatorsLoaded}
+            live={feed.live} chartInterval={feed.chartInterval} />
         </div>
       )}
     </div>

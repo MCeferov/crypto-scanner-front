@@ -94,6 +94,7 @@ export function HeatmapTable() {
     break:    { id: 'break',    sk: 'zoneBreakout', label: t('columns.break'),    sub: t('columns.breakDir'), align: 'center', minWidth: 68 },
     sl:       { id: 'sl',       sk: 'stopLoss',     label: t('columns.sl'),       sub: 'S/D+ATR', align: 'right', minWidth: 72 },
     tp:       { id: 'tp',       sk: 'takeProfit',   label: t('columns.tp'),       sub: 'Zone/ATR', align: 'right', minWidth: 72 },
+    engine:   { id: 'engine',   sk: 'engine',       label: t('columns.engine'),   sub: t('columns.engineSub'), align: 'center', minWidth: 96 },
   }), [t]);
 
   const coreRightCols: ColDef[] = useMemo(() => {
@@ -117,6 +118,7 @@ export function HeatmapTable() {
     break: t('columns.break'),
     sl: t('columns.sl'),
     tp: t('columns.tp'),
+    engine: t('columns.engine'),
   }), [t]);
 
   const extraColId = (col: ExtraCol): string => (col === 'volume' ? 'vol24h' : col);

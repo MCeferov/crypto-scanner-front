@@ -299,6 +299,7 @@ export function analyzeFromKlines(
     rsiTriggerValue: rsiLatchState.triggerRsi,
     sentimentScore: 0, sentimentLabel: 'Neytral',
     confidence: 0, confidenceSide: 'NONE', confidenceReasons: [],
+    engine: null,
     indicatorsLoaded: true,
   };
 

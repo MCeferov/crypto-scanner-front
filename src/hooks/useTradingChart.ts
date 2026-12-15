@@ -110,6 +110,8 @@ export function useTradingChart(
   asset: ChartAsset,
   initialTimeframe: ChartTimeframe = '1h',
   onKlinesLoaded?: (interval: string, klines: Kline[]) => void,
+  /** Hər canlı şam yeniləməsi (formalaşan şam daxil) — FAST rejim üçün */
+  onLiveKline?: (interval: string, kline: Kline, isClosed: boolean) => void,
 ) {
   const { symbol, type } = asset;
   const { resolvedTheme } = useTheme();
@@ -250,7 +252,7 @@ export function useTradingChart(
     return idx;
   }, []);
 
-  const applySeries = useCallback((klines: Kline[], s: IndicatorSettings) => {
+  const applySeries = useCallback((klines: Kline[], s: IndicatorSettings, fit = false) => {
     const chart = chartRef.current;
     if (!chart || klines.length === 0) return;
 
@@ -439,25 +441,45 @@ export function useTradingChart(
       }
     }
 
-    chart.timeScale().fitContent();
+    // Yalnız yeni yükləmədə: əks halda hər bağlanan şamda (1m-də hər dəqiqə)
+    // istifadəçinin zoom/scroll-u sıfırlanırdı.
+    if (fit) chart.timeScale().fitContent();
   }, [removeSeriesSafe, clearIndicatorPanes, clearStudySeries, drawStudyPlot, addIndicatorPane, legendFromKline]);
 
   const onKlinesLoadedRef = useRef(onKlinesLoaded);
   onKlinesLoadedRef.current = onKlinesLoaded;
+  const onLiveKlineRef = useRef(onLiveKline);
+  onLiveKlineRef.current = onLiveKline;
+  const intervalRef = useRef<string>('1h');
+  /**
+   * Hər yükləməyə nömrə: TF/simvol tez dəyişəndə köhnə (gec gələn) cavab yeni
+   * TF-in üzərinə çəkilməsin. `loadedKeyRef` — klinesRef hansı simvol+TF-ə
+   * aiddir; yükləmə bitənə qədər realtime şamlar qəbul edilmir, əks halda yeni
+   * TF-in şamları köhnə TF massivinə əlavə olunub cədvəl keşinə ötürülürdü.
+   */
+  const loadSeqRef = useRef(0);
+  const loadedKeyRef = useRef<string | null>(null);
 
   const loadData = useCallback(async (sym: string, assetType: ChartAsset['type'], tf: ChartTimeframe, s: IndicatorSettings) => {
+    const seq = ++loadSeqRef.current;
+    const interval = getBinanceInterval(tf);
+    intervalRef.current = interval;
+    loadedKeyRef.current = null;
+    klinesRef.current = [];
     setLoading(true);
     setError(null);
     try {
-      const interval = getBinanceInterval(tf);
       const klines = await getChartKlines(assetType, sym, interval, CHART_KLINE_LIMIT);
+      if (seq !== loadSeqRef.current) return; // daha yeni yükləmə başlayıb
       // Own copy — the fetched array is handed to onKlinesLoaded (and cached
       // upstream); realtime updates must not mutate it behind the cache's back.
       klinesRef.current = [...klines];
-      applySeries(klines, s);
+      loadedKeyRef.current = `${sym}|${interval}`;
+      applySeries(klines, s, true);
       onKlinesLoadedRef.current?.(interval, klines);
       setLoading(false);
     } catch (err: unknown) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load chart data');
       setLoading(false);
     }
@@ -466,6 +488,8 @@ export function useTradingChart(
   const handleRealtimeKline = useCallback((kline: Kline, isClosed: boolean) => {
     const candle = candleSeriesRef.current;
     if (!candle) return;
+    // Cari TF-in tarixçəsi hələ yüklənməyib — bu şamı köhnə massivə qatma
+    if (!loadedKeyRef.current || !loadedKeyRef.current.endsWith(`|${intervalRef.current}`)) return;
 
     const klines = klinesRef.current;
     const last = klines[klines.length - 1];
@@ -506,7 +530,11 @@ export function useTradingChart(
     if (isClosed) {
       applySeries(klines, s);
       setClosedBarSeq(n => n + 1);
+      // Bağlanan şamı yuxarıya ötür — cədvəl və qərar mühərriki köhnə
+      // məlumatla qalmasın (əvvəl yalnız ilk yükləmədə ötürülürdü).
+      onKlinesLoadedRef.current?.(intervalRef.current, [...klines]);
     }
+    onLiveKlineRef.current?.(intervalRef.current, kline, isClosed);
   }, [applySeries]);
 
   useEffect(() => {

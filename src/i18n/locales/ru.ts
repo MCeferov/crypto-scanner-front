@@ -66,6 +66,8 @@ export const messages: MessageTree = {
     na: '—',
   },
   columns: {
+    engine: 'Engine',
+    engineSub: 'балл L/S',
     rsi: 'RSI',
     macd: 'MACD',
     macdHist: 'hist',
@@ -184,6 +186,8 @@ export const messages: MessageTree = {
     ZONE_NEUTRAL: '—',
   },
   filter: {
+    engineLong: 'Engine LONG',
+    engineShort: 'Engine SHORT',
     all: 'Все',
     setupBuy: 'Setup Buy',
     setupSell: 'Setup Sell',
