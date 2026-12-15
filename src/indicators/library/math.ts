@@ -235,7 +235,9 @@ export function dmi(
   const adx = new Array<number>(n).fill(NA);
   const firstValid = dx.findIndex(isNum);
   if (firstValid >= 0) {
-    const tail = rma(dx.slice(firstValid), period);
+    // Tək bir düz bar (TR=0 və ya DI cəmi 0) NaN verir və rma onu seriyanın
+    // sonuna qədər daşıyırdı — ADX həmişəlik NaN olurdu. TradingView kimi 0 say.
+    const tail = rma(dx.slice(firstValid).map(v => (isNum(v) ? v : 0)), period);
     for (let i = 0; i < tail.length; i++) adx[firstValid + i] = tail[i];
   }
 

@@ -47,6 +47,69 @@ interface Vote {
   reasons: string[];
 }
 
+/**
+ * Səslər bir-biri ilə korrelyasiyalı ailələrə bölünür. Əvvəl 6 TF chart səsi,
+ * chart siqnalı, trend score, SuperTrend və HA — eyni "trend" məlumatı — ayrı-ayrı
+ * tam çəki ilə sayılırdı (ümumi çəkinin ~yarısı), RSI/MACD/Stoch və onlardan
+ * qurulan "AI indikator" da eyni şəkildə. Nəticədə tək bir məlumat mənbəyi
+ * setup-u təkbaşına BUY/SELL-ə çevirə bilirdi və "2 müsbət səs" şərti eyni
+ * ailədən iki səslə (məs. 1H chart + 4H chart) ödənirdi.
+ *
+ * İndi hər ailənin cəmi çəkisi limitlənir (ailə daxili nisbətlər qalır) və
+ * minimum səs şərti MÜSTƏQİL ailələr üzrə sayılır.
+ */
+type VoteFamily = 'trend' | 'momentum' | 'zone' | 'research' | 'risk' | 'volume';
+
+const FAMILY_WEIGHT_CAP: Record<VoteFamily, number> = {
+  trend: 7, momentum: 4, zone: 5, research: 3, risk: 2, volume: 3,
+};
+
+function familyOf(label: string): VoteFamily {
+  if (/chart$/i.test(label) || label === 'Chart signal' || label === 'Trend score'
+    || label === 'SuperTrend' || label === 'Heikin Ashi' || label === 'HA trend') return 'trend';
+  if (label === 'MACD' || label === 'Stoch RSI' || label.startsWith('RSI') || label === 'AI indikator') return 'momentum';
+  if (label === 'S/D zone' || label === 'Zone signal' || label === 'Zone breakout') return 'zone';
+  if (label === 'Bazar araşdırması') return 'research';
+  if (label === 'Risk/R:R') return 'risk';
+  return 'volume';
+}
+
+/** Ailə cəmi limiti aşırsa həmin ailənin çəkilərini mütənasib kiçildir */
+function capFamilyWeights(votes: Vote[]): Vote[] {
+  const totals = new Map<VoteFamily, number>();
+  for (const v of votes) {
+    const f = familyOf(v.label);
+    totals.set(f, (totals.get(f) ?? 0) + v.weight);
+  }
+  return votes.map(v => {
+    const f = familyOf(v.label);
+    const total = totals.get(f) ?? 0;
+    const cap = FAMILY_WEIGHT_CAP[f];
+    return total > cap ? { ...v, weight: v.weight * (cap / total) } : v;
+  });
+}
+
+/** Neçə müstəqil ailə yüksəliş/eniş tərəfindədir (ailə daxili çəkili orta ilə) */
+function familyDirections(votes: Vote[]): { bull: number; bear: number } {
+  const acc = new Map<VoteFamily, { sw: number; w: number }>();
+  for (const v of votes) {
+    if (v.weight <= 0) continue;
+    const f = familyOf(v.label);
+    const a = acc.get(f) ?? { sw: 0, w: 0 };
+    a.sw += v.score * v.weight;
+    a.w += v.weight;
+    acc.set(f, a);
+  }
+  let bull = 0;
+  let bear = 0;
+  acc.forEach(({ sw, w }) => {
+    const avg = sw / w;
+    if (avg >= 3.5) bull++;
+    else if (avg <= 2.5) bear++;
+  });
+  return { bull, bear };
+}
+
 function tfScore(dir: string): number {
   if (dir === 'BUY') return 4.2;
   if (dir === 'SELL') return 1.8;
@@ -253,9 +316,9 @@ export function computeUnifiedSetup(
   });
 
   // ── Risk (R:R, SL/TP) ──
-  const prelimBull = votes.filter(v => v.score >= 3.5).length;
+  const prelimBull = familyDirections(votes).bull;
   votes.push({
-    score: riskScore(coin.riskReward, prelimBull >= 3),
+    score: riskScore(coin.riskReward, prelimBull >= 2),
     weight: 2,
     label: 'Risk/R:R',
     reasons: coin.riskReward !== null
@@ -336,6 +399,11 @@ export function computeUnifiedSetup(
     return { setupSignal: 'NEUTRAL', setupLabel: '—', setupReasons: [], setupConviction: 0 };
   }
 
+  // Korrelyasiyalı ailələrin çəkisini limitlə (ikiqat sayma olmasın)
+  const capped = capFamilyWeights(votes);
+  votes.length = 0;
+  votes.push(...capped);
+
   const totalWeight = votes.reduce((s, v) => s + v.weight, 0);
   let conviction = votes.reduce((s, v) => {
     const w = sync ? v.weight * leaderWeightMultiplier(v.label, sync) : v.weight;
@@ -344,8 +412,8 @@ export function computeUnifiedSetup(
     ? votes.reduce((s, v) => s + v.weight * leaderWeightMultiplier(v.label, sync), 0)
     : totalWeight);
 
-  const bullVotes = votes.filter(v => v.score >= 3.6).length;
-  const bearVotes = votes.filter(v => v.score <= 2.4).length;
+  // Minimum təsdiq — müstəqil ailələr üzrə (eyni ailədən iki səs bir sayılır)
+  const { bull: bullVotes, bear: bearVotes } = familyDirections(votes);
 
   const chartBull = coin.chartSignal === 'BUY';
   const chartBear = coin.chartSignal === 'SELL';
@@ -356,6 +424,9 @@ export function computeUnifiedSetup(
   const haBull = coin.haSignal === 'STRONG_BUY' || coin.haSignal === 'BUY' || (coin.haTrend === 1 && coin.haConsecutive >= 2);
   const haBear = coin.haSignal === 'STRONG_SELL' || coin.haSignal === 'SELL' || (coin.haTrend === -1 && coin.haConsecutive >= 2);
 
+  // Bonuslar da əsasən eyni trend məlumatının təkrarıdır (MTF çoxluğu, chart,
+  // trend score) — ayrıca toplanır və cəmi ±0.35 ilə məhdudlaşdırılır.
+  const convictionBeforeBonus = conviction;
   if (chartBull && researchBull) conviction += 0.25;
   if (chartBear && researchBear) conviction -= 0.25;
   if (haBull && breakLong) conviction += 0.35;
@@ -381,6 +452,9 @@ export function computeUnifiedSetup(
 
   if (coin.trendScore >= 70 && coin.riskReward !== null && coin.riskReward >= MIN_RR_ACCEPT) conviction += 0.15;
   if (coin.trendScore <= 30) conviction -= 0.15;
+  const BONUS_CAP = 0.35;
+  conviction = convictionBeforeBonus
+    + Math.max(-BONUS_CAP, Math.min(BONUS_CAP, conviction - convictionBeforeBonus));
 
   if (sync) conviction += sync.convictionAdjust;
 
@@ -466,7 +540,7 @@ export function computeUnifiedSetup(
 
   if (setupSignal !== 'NEUTRAL') {
     setupReasons.unshift(
-      `Yekun: ${setupLabel} (conviction ${conviction}, ${bullVotes} müsbət / ${bearVotes} mənfi)`,
+      `Yekun: ${setupLabel} (conviction ${conviction}, ${bullVotes} müsbət / ${bearVotes} mənfi müstəqil qrup)`,
     );
   }
 

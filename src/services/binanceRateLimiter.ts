@@ -95,6 +95,14 @@ export async function binanceFetch(
 
     const res = await fetch(url);
 
+    // 503 + Retry-After: backend özü Binance-dən ban/limit alıb və upstream-i
+    // dayandırıb — brauzer də həmin müddət sorğu göndərməsin.
+    if (res.status === 503 && res.headers.get('retry-after')) {
+      const sec = parseInt(res.headers.get('retry-after') ?? '30', 10);
+      bannedUntil = Date.now() + (Number.isFinite(sec) ? Math.max(sec, 5) : 30) * 1000;
+      throw new BinanceBanError(bannedUntil);
+    }
+
     if (res.status === 418 || res.status === 429) {
       const body = await res.clone().text();
       const until = parseBanUntil(body);

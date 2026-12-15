@@ -34,6 +34,8 @@ export const FILTER_DEFS: FilterDef[] = [
   { key: 'candlesMature',  labelKey: 'filter.candlesMature',  color: '#f3a52f', group: 'optional' },
   { key: 'candlesFresh',   labelKey: 'filter.candlesFresh',   color: '#f3a52f', group: 'optional' },
   { key: 'syncStrong',     labelKey: 'filter.syncStrong',     color: '#f3a52f', group: 'optional' },
+  { key: 'engineLong',     labelKey: 'filter.engineLong',     color: '#26a69a', group: 'optional' },
+  { key: 'engineShort',    labelKey: 'filter.engineShort',    color: '#ef5350', group: 'optional' },
 ];
 
 export const DEFAULT_FILTER_KEYS = FILTER_DEFS.filter(f => f.group === 'default').map(f => f.key);

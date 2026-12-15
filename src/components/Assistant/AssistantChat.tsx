@@ -32,11 +32,15 @@ function uid(): string {
 }
 
 /** /coin/DOGEUSDT → DOGE kimi açıq aktivi route-dan çıxarır */
+function safeDecode(v: string): string {
+  try { return decodeURIComponent(v); } catch { return v; }
+}
+
 function symbolFromPath(path: string): string | undefined {
   const coin = path.match(/^\/coin\/([^/]+)/);
-  if (coin) return decodeURIComponent(coin[1]).replace(/USDT$/i, '').toUpperCase();
+  if (coin) return safeDecode(coin[1]).replace(/USDT$/i, '').toUpperCase();
   const asset = path.match(/^\/asset\/[^/]+\/([^/]+)/);
-  if (asset) return decodeURIComponent(asset[1]).toUpperCase();
+  if (asset) return safeDecode(asset[1]).toUpperCase();
   return undefined;
 }
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useTradingChart } from '../../hooks/useTradingChart';
 import { useTrend4x4 } from '../../hooks/useTrend4x4';
+import { useEngineChartOverlay } from '../../hooks/useEngineChartOverlay';
 import { CHART_KLINE_LIMIT } from '../../services/klineBatchApi';
 import { ChartToolbar } from './ChartToolbar';
 import { Trend4x4Legend } from './Trend4x4Legend';
@@ -17,6 +18,7 @@ interface TradingChartProps {
   type?: AssetType;
   initialTimeframe?: ChartTimeframe;
   onKlinesLoaded?: (interval: string, klines: Kline[]) => void;
+  onLiveKline?: (interval: string, kline: Kline, isClosed: boolean) => void;
 }
 
 export function TradingChart({
@@ -24,6 +26,7 @@ export function TradingChart({
   type = 'crypto',
   initialTimeframe = '1h',
   onKlinesLoaded,
+  onLiveKline,
 }: TradingChartProps) {
   const asset: ChartAsset = { symbol, type };
   const {
@@ -33,7 +36,7 @@ export function TradingChart({
     loading, error,
     legend, stInfo, zones, patterns, logScale, setLogScale, takeScreenshot,
     chartRef, mainSeriesRef, klinesRef, stDataRef,
-  } = useTradingChart(asset, initialTimeframe, onKlinesLoaded);
+  } = useTradingChart(asset, initialTimeframe, onKlinesLoaded, onLiveKline);
 
   // 4x4 Trend — hesablama backend-də; burada yalnız çəkilir
   const trend = useTrend4x4({
@@ -46,6 +49,13 @@ export function TradingChart({
     showSignals: settings.trend4x4.signals,
     closedBarSeq,
   });
+
+  // Qərar mühərrikinin siqnalları və açıq əməliyyat xətləri (panel dərc edir)
+  useEngineChartOverlay(
+    chartRef,
+    CHART_TIMEFRAMES.find(t => t.key === timeframe)?.binance ?? '1h',
+    closedBarSeq,
+  );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<DrawingLayerHandle>(null);

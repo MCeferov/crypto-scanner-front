@@ -4,7 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import { useMarket } from '../context/MarketContext';
 import { TradingChart } from '../components/Chart/TradingChart';
 import { CoinHeader } from '../components/CoinDetail/CoinHeader';
-import { AIAnalysisPanel } from '../components/CoinDetail/AIAnalysisPanel';
+import { DetailSidebar, useChartFeed } from '../components/Engine/DetailSidebar';
+import { useEngineSettings } from '../indicators/engine/store';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { LanguageSwitcher } from '../components/Controls/LanguageSwitcher';
 import { analyzeFromCoin } from '../services/aiAnalysis';
@@ -21,10 +22,14 @@ export function CoinDetailPage() {
   const initialTimeframe = visibleRsiCols[0] ?? '1m';
   const coin = useMemo(() => coins.find(c => c.symbol === symbol) ?? null, [coins, symbol]);
 
-  const handleKlinesLoaded = useCallback((interval: string, klines: Kline[]) => {
-    if (!coin) return;
-    syncAssetKlines(coin.id, { [interval]: klines });
-  }, [coin, syncAssetKlines]);
+  const coinId = coin?.id ?? null;
+  const syncKlines = useCallback((interval: string, klines: Kline[]) => {
+    if (!coinId) return;
+    syncAssetKlines(coinId, { [interval]: klines });
+  }, [coinId, syncAssetKlines]);
+  const feed = useChartFeed(syncKlines);
+  const [engineSettings] = useEngineSettings();
+  const sideLeft = engineSettings.panelSide === 'left';
 
   const analysis = useMemo(() => {
     if (!coin || !coin.indicatorsLoaded) return null;
@@ -61,25 +66,28 @@ export function CoinDetailPage() {
 
       <CoinHeader coin={coin} symbol={symbol} />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className={`flex flex-1 min-h-0 overflow-hidden ${sideLeft ? 'flex-row-reverse' : ''}`}>
         <div className="flex-1 min-w-0 flex flex-col p-3">
           <TradingChart
             symbol={symbol}
             initialTimeframe={initialTimeframe}
-            onKlinesLoaded={handleKlinesLoaded}
+            onKlinesLoaded={feed.onKlinesLoaded}
+            onLiveKline={feed.onLiveKline}
           />
         </div>
 
         <div
-          className="w-[300px] shrink-0 border-l overflow-hidden hidden lg:block"
+          className={`w-[360px] shrink-0 ${sideLeft ? 'border-r' : 'border-l'} overflow-hidden hidden lg:block`}
           style={{ borderColor: 'var(--chart-border)', background: 'var(--chart-bg)' }}
         >
-          <AIAnalysisPanel analysis={analysis} coin={coin} loading={!coin?.indicatorsLoaded} />
+          <DetailSidebar coin={coin} analysis={analysis} loading={!coin?.indicatorsLoaded}
+            live={feed.live} chartInterval={feed.chartInterval} />
         </div>
       </div>
 
-      <div className="lg:hidden border-t max-h-[240px] overflow-y-auto" style={{ borderColor: 'var(--chart-border)' }}>
-        <AIAnalysisPanel analysis={analysis} coin={coin} loading={!coin?.indicatorsLoaded} />
+      <div className="lg:hidden border-t h-[320px] overflow-hidden" style={{ borderColor: 'var(--chart-border)' }}>
+        <DetailSidebar coin={coin} analysis={analysis} loading={!coin?.indicatorsLoaded}
+          live={feed.live} chartInterval={feed.chartInterval} />
       </div>
     </div>
   );

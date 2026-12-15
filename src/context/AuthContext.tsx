@@ -46,7 +46,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /** JWT exp yoxlaması — mid-session timeout üçün */
 function tokenExpiresAtMs(token: string): number | null {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1] ?? ''));
+    // JWT payload base64url-dir (-, _ və padding yoxdur); atob yalnız standart
+    // base64 qəbul edir — əvvəllər əksər tokenlərdə xəta verirdi və exp heç
+    // oxunmurdu (nəticədə hər 30 s /me sorğusu gedirdi).
+    const part = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '=')));
     return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
   } catch {
     return null;

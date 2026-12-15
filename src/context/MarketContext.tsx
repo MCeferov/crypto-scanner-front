@@ -45,6 +45,8 @@ import { analyzeRsi } from '../indicators/rsiAnalysis';
 import { computeMarketSentiment } from '../indicators/marketSentiment';
 import { computeConfidenceScore } from '../indicators/confidenceScore';
 import { RSI_PERIOD, RSI_STRONG_OS, RSI_STRONG_OB } from '../indicators/signalConfig';
+import { summarizeEngine, subscribeEngineSettings, type EngineSummary } from '../indicators/engine/store';
+import { closedKlineMap, mergeKlines, TF_DURATION_MS } from '../utils/klineMerge';
 
 import type { AssetType } from '../types/asset';
 
@@ -53,7 +55,7 @@ export type SortKey =
   | 'rsi1m' | 'rsi5m' | 'rsi15m' | 'rsi1h' | 'rsi4h' | 'rsi1d'
   | 'trendScore' | 'signal' | 'macd' | 'superTrend'
   | 'zoneSignal' | 'zoneBreakout' | 'haSignal' | 'setup' | 'chartSignal' | 'research'
-  | 'stopLoss' | 'takeProfit' | 'riskReward';
+  | 'stopLoss' | 'takeProfit' | 'riskReward' | 'engine';
 
 export type FilterKey =
   | 'all' | 'oversold' | 'overbought' | 'highVolume'
@@ -63,19 +65,20 @@ export type FilterKey =
   | 'chartBuy' | 'chartSell'
   | 'researchBuy' | 'researchSell'
   | 'setupStrongBuy' | 'setupStrongSell'
-  | 'candlesMature' | 'candlesFresh' | 'syncStrong';
+  | 'candlesMature' | 'candlesFresh' | 'syncStrong'
+  | 'engineLong' | 'engineShort';
 
 /** Optional detail columns — hidden by default to reduce clutter */
 export type ExtraCol =
   | 'macd' | 'volume' | 'stoch' | 'st'
-  | 'research' | 'ha' | 'zone' | 'break' | 'sl' | 'tp';
+  | 'research' | 'ha' | 'zone' | 'break' | 'sl' | 'tp' | 'engine';
 export const ALL_EXTRA_COLS: ExtraCol[] = [
   'macd', 'volume', 'stoch', 'st',
-  'research', 'ha', 'zone', 'break', 'sl', 'tp',
+  'research', 'ha', 'zone', 'break', 'sl', 'tp', 'engine',
 ];
 export const EXTRA_COL_LABELS: Record<ExtraCol, string> = {
   macd: 'MACD', volume: 'Vol', stoch: 'Stoch', st: 'ST',
-  research: 'Market', ha: 'HA', zone: 'Zone', break: 'Break', sl: 'SL', tp: 'TP',
+  research: 'Market', ha: 'HA', zone: 'Zone', break: 'Break', sl: 'SL', tp: 'TP', engine: 'Engine',
 };
 
 /** RSI timeframe column visibility — 1m/5m daxil, sıra qısa→uzun */
@@ -213,6 +216,11 @@ export interface CoinData {
   confidence: number;
   confidenceSide: 'BUY' | 'SELL' | 'NONE';
   confidenceReasons: string[];
+  /**
+   * Vahid adaptiv qərar mühərrikinin qısa nəticəsi (yalnız bağlanmış şamlar).
+   * Ağır olduğu üçün yalnız "Engine" sütunu / filtri aktiv olanda hesablanır.
+   */
+  engine: EngineSummary | null;
   indicatorsLoaded: boolean;
   flashUp?: boolean;
   flashDown?: boolean;
@@ -258,6 +266,8 @@ interface MarketContextType {
   refresh: () => void;
   /** Detail qrafikdən və ya server refresh-dən gələn klines ilə cədvəl indikatorlarını yenilə */
   syncAssetKlines: (assetId: string, patch: Record<string, Kline[]>) => void;
+  /** Aktivin keşdəki bütün TF klines-i (qərar mühərriki / tester üçün) */
+  getAssetKlines: (assetId: string) => Record<string, Kline[]> | undefined;
 }
 
 const MarketContext = createContext<MarketContextType | null>(null);
@@ -360,6 +370,16 @@ export function useMarket() {
   return ctx;
 }
 
+/** Bağlanmış şamların imzası: say + son bağlanmış şamın vaxtı və OHLCV-si */
+function closedSignature(arr: Kline[] | undefined, now: number): string {
+  if (!arr?.length) return '0';
+  let i = arr.length - 1;
+  if (arr[i].closeTime > now) i--;
+  if (i < 0) return '0';
+  const k = arr[i];
+  return `${i + 1}|${k.openTime}|${k.open}|${k.high}|${k.low}|${k.close}|${k.volume}`;
+}
+
 function computeIndicators(
   symbol: string,
   klineMap: Record<string, Kline[]>,
@@ -368,7 +388,12 @@ function computeIndicators(
   activeTfs: MtfTf[] = [...MTF_TIMEFRAMES],
   /** Cədvəl MACD/ST/Stoch — aktiv RSI TF ilə eyni (başqa TF-yə düşülmür) */
   indicatorTf: RsiTf = '15m',
+  /** Qərar mühərrikini də işlət (Engine sütunu/filtri aktivdirsə) */
+  scanEngine = false,
 ): Partial<CoinData> {
+  // Siqnallar yalnız bağlanmış şamlarla — açıq şamda yaranıb-itən (repaint)
+  // siqnal olmasın. Canlı qiymət WebSocket-dən ayrıca gəlir.
+  klineMap = closedKlineMap(klineMap);
   const k1m = klineMap['1m'] || [];
   const k5m = klineMap['5m'] || [];
   const k15m = klineMap['15m'] || [];
@@ -570,6 +595,7 @@ function computeIndicators(
     confidenceSide: 'NONE',
     confidenceReasons: [],
     ...emptyAges,
+    engine: scanEngine ? summarizeEngine(klineMap, indicatorTf) : null,
     indicatorsLoaded,
   };
 }
@@ -580,6 +606,7 @@ const INDICATOR_FILTERS: FilterKey[] = [
   'haBuy', 'haSell', 'setupBuy', 'setupSell', 'setupStrongBuy', 'setupStrongSell',
   'chartBuy', 'chartSell', 'researchBuy', 'researchSell',
   'candlesMature', 'candlesFresh', 'syncStrong',
+  'engineLong', 'engineShort',
 ];
 
 function buildEmptyCoinFields(): Omit<CoinData, keyof ReturnType<typeof createAssetFromNormalized>> {
@@ -622,6 +649,7 @@ function buildEmptyCoinFields(): Omit<CoinData, keyof ReturnType<typeof createAs
     confidence: 0,
     confidenceSide: 'NONE',
     confidenceReasons: [],
+    engine: null,
     indicatorsLoaded: false,
   };
 }
@@ -707,18 +735,33 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   const activeTfsRef     = useRef<MtfTf[]>([...ALL_ANALYSIS_TFS]);
   const rsiTfRef         = useRef<RsiTf>('1m');
   const coinsRef         = useRef<CoinData[]>([]);
+  const engineScanRef    = useRef(false);
   activeTfsRef.current = visibleAnalysisTfs;
   rsiTfRef.current = visibleRsiCols[0] ?? '1m';
+  engineScanRef.current = visibleExtraCols.includes('engine') || filter === 'engineLong' || filter === 'engineShort';
 
   /** Batch variant: one setCoins for many assets instead of N sequential passes. */
   const syncAssetKlinesBatch = useCallback((patches: Map<string, Record<string, Kline[]>>) => {
     if (patches.size === 0) return;
+    const now = Date.now();
     const mergedById = new Map<string, Record<string, Kline[]>>();
     patches.forEach((patch, assetId) => {
-      const merged = { ...(klineCacheRef.current.get(assetId) ?? {}), ...patch };
+      const prev = klineCacheRef.current.get(assetId) ?? {};
+      const merged: Record<string, Kline[]> = { ...prev };
+      let closedChanged = false;
+      for (const tf in patch) {
+        // Hissə (tail) gəlirsə mövcud seriyaya birləşdir; tam seriya əvəz edir
+        const res = mergeKlines(prev[tf], patch[tf]);
+        if (res.gap) continue;
+        if (closedSignature(prev[tf], now) !== closedSignature(res.data, now)) closedChanged = true;
+        merged[tf] = res.data;
+      }
       klineCacheRef.current.set(assetId, merged);
-      mergedById.set(assetId, merged);
+      // İndikatorlar yalnız bağlanmış şamlarla hesablanır: yeni bağlanmış şam
+      // yoxdursa nəticə eynidir — 150+ aktivi hər dəqiqə boş yerə hesablamırıq.
+      if (closedChanged) mergedById.set(assetId, merged);
     });
+    if (mergedById.size === 0) return;
 
     startTransition(() => {
       setCoins(prev => {
@@ -728,7 +771,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
           if (!merged || !hasIndicatorSupport(coin)) return coin;
           const updated = {
             ...coin,
-            ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current),
+            ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
           };
           return enrichCoinWithResearch(
             updated,
@@ -747,31 +790,72 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, [syncAssetKlinesBatch]);
 
   /**
-   * Non-crypto aktivlərdə WebSocket yoxdur, ona görə klines dövri olaraq
-   * yenilənir. Uzun TF-lər hər dəqiqə yenilənməyə ehtiyac duymur (4H şamı
-   * 60 saniyədə praktiki dəyişmir), ona görə onlar hər 5-ci dövrədə çəkilir —
-   * 60+ non-crypto aktivdə bu Yahoo-ya düşən seriya sayını ~30% azaldır.
+   * Bütün aktivlərin kline-larını periodik yeniləyir — yalnız SON şamları
+   * (`tail`) istəyir və mövcud keşə birləşdirir. Əvvəllər:
+   *  - kripto kline-ları yalnız açılışda yüklənirdi və sonra köhnəlirdi
+   *    (cədvəl saatlarla köhnə şamlarla hesablayırdı);
+   *  - non-crypto hər dəqiqə TAM seriyaları (~1 MB/aktiv) yenidən çəkirdi;
+   *  - tab gizli olanda da sorğular gedirdi.
+   * Uzun TF-lər nadir yenilənir: 15m/30m hər 3-cü, 1h/4h hər 5-ci, 1d hər 15-ci dövrədə.
    */
   const refreshTickRef = useRef(0);
+  const lastTfSyncRef = useRef<Record<string, number>>({});
+  const refreshingRef = useRef(false);
+  const lastRefreshAtRef = useRef(0);
 
-  const refreshNonCryptoKlines = useCallback(async () => {
-    const targets = coinsRef.current.filter(c => c.type !== 'crypto' && hasIndicatorSupport(c));
-    if (!targets.length) return;
+  const refreshKlines = useCallback(async () => {
+    if (refreshingRef.current) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const targets = coinsRef.current.filter(hasIndicatorSupport);
+    if (!targets.length || klineCacheRef.current.size === 0) return;
 
     const tick = refreshTickRef.current++;
-    const intervals = tick % 5 === 0
-      ? ['1m', '5m', '15m', '1h', '4h']
-      : ['1m', '5m', '15m'];
+    const wanted = ['1m', '5m'];
+    if (tick % 3 === 0) wanted.push('15m', '30m');
+    if (tick % 5 === 0) wanted.push('1h', '4h');
+    if (tick % 15 === 0) wanted.push('1d');
 
+    // Yalnız artıq yüklənmiş TF-ləri yenilə — istifadə olunmayanı çəkmə
+    const loaded = new Set<string>();
+    klineCacheRef.current.forEach(map => {
+      for (const tf in map) if (map[tf]?.length) loaded.add(tf);
+    });
+    const intervals = wanted.filter(tf => loaded.has(tf));
+    if (!intervals.length) return;
+
+    const now = Date.now();
+    // Lazım olan şam sayı: son sinxrondan bəri keçən şamlar + üst-üstə düşmə payı
+    const tail = Math.max(...intervals.map(tf => {
+      const since = now - (lastTfSyncRef.current[tf] ?? now - 10 * 60_000);
+      return Math.ceil(since / (TF_DURATION_MS[tf] ?? 60_000)) + 3;
+    }));
+
+    refreshingRef.current = true;
+    lastRefreshAtRef.current = now;
     try {
-      // refresh=false qəsdən: server per-timeframe TTL keşi saxlayır (1m ≈ 1 dəq),
-      // yəni məlumat bu poll üçün onsuz da kifayət qədər təzədir. refresh=true
-      // keşi tam bypass edir — cavab 4s yerinə 11s çəkir və hər dəqiqə Yahoo-ya
-      // 300+ real sorğu göndərir, bu da rate-limit riskidir.
-      const map = await batchKlinesFromServer(targets.map(toKlineAssetRef), intervals, false);
+      const map = await batchKlinesFromServer(targets.map(toKlineAssetRef), intervals, false, tail);
+      // Boşluq qalan (çox köhnə) seriyalar üçün tam yükləmə
+      const needFull = new Set<string>();
+      map.forEach((byTf, id) => {
+        const prev = klineCacheRef.current.get(id) ?? {};
+        for (const tf in byTf) {
+          if (mergeKlines(prev[tf], byTf[tf]).gap) needFull.add(id);
+        }
+      });
       syncAssetKlinesBatch(map);
+      intervals.forEach(tf => { lastTfSyncRef.current[tf] = now; });
+      if (needFull.size > 0) {
+        const full = await batchKlinesFromServer(
+          targets.filter(c => needFull.has(c.id)).map(toKlineAssetRef), intervals, false,
+        );
+        syncAssetKlinesBatch(full);
+      }
+      // sessionStorage-a burada yazmırıq: ilk yükləmədə yazılır, hər dəqiqə
+      // bütün keşi serializasiya etmək əsas thread-i boş yerə yükləyirdi.
     } catch {
-      /* ignore background refresh errors */
+      /* ignore background refresh errors — növbəti dövrədə yenidən */
+    } finally {
+      refreshingRef.current = false;
     }
   }, [syncAssetKlinesBatch]);
 
@@ -805,7 +889,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       prev.map(coin => {
         const klines = klineCacheRef.current.get(coin.id);
         if (!klines) return coin;
-        return { ...coin, ...computeIndicators(coin.symbol, klines, coin.price, coin.priceChange24h, activeTfs, indTf) };
+        return { ...coin, ...computeIndicators(coin.symbol, klines, coin.price, coin.priceChange24h, activeTfs, indTf, engineScanRef.current) };
       }),
       fearGreedRef.current,
       activeTfs,
@@ -847,6 +931,44 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, [recomputeFromCache]);
+
+  // Engine sütunu/filtri açılanda və ya mühərrik parametrləri dəyişəndə
+  // cədvəldəki engine nəticələrini keşdən yenidən hesabla.
+  //
+  // Bir aktiv üçün mühərrik ~30 ms çəkir; 150+ aktivi bir anda hesablamaq
+  // brauzeri saniyələrlə dondururdu. Ona görə əvvəlcə kiçik hissələrlə
+  // (hər hissədən sonra brauzerə növbə verərək) memo doldurulur, sonra
+  // cədvəl bir dəfə memo-dan yenilənir.
+  const enginePrefillRef = useRef(0);
+  const prefillEngineThenRecompute = useCallback(() => {
+    const run = ++enginePrefillRef.current;
+    const ids = [...klineCacheRef.current.keys()];
+    let i = 0;
+    const step = () => {
+      if (run !== enginePrefillRef.current) return; // yeni sorğu köhnəni əvəz etdi
+      const until = performance.now() + 12;
+      while (i < ids.length && performance.now() < until) {
+        const map = klineCacheRef.current.get(ids[i++]);
+        if (map) summarizeEngine(closedKlineMap(map), rsiTfRef.current);
+      }
+      if (i < ids.length) setTimeout(step, 0);
+      else recomputeFromCache(activeTfsRef.current);
+    };
+    setTimeout(step, 0);
+  }, [recomputeFromCache]);
+
+  const engineScanOn = engineScanRef.current;
+  useEffect(() => {
+    if (engineScanOn) prefillEngineThenRecompute();
+  }, [engineScanOn, prefillEngineThenRecompute]);
+  useEffect(() => subscribeEngineSettings(() => {
+    if (engineScanRef.current) prefillEngineThenRecompute();
+  }), [prefillEngineThenRecompute]);
+
+  const getAssetKlines = useCallback(
+    (assetId: string) => klineCacheRef.current.get(assetId),
+    [],
+  );
 
   const handleWSMessage = useCallback((updates: TickerUpdate[]) => {
     // Pure updater: no timers or ref mutations inside (unsafe under React 18
@@ -899,7 +1021,14 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     setWsReconnecting(reconnecting);
   }, []);
 
+  /** Yükləmə boru kəmərini ləğv etmək üçün (unmount, təkrar yükləmə) */
+  const loadAbortRef = useRef<AbortController | null>(null);
+
   const loadData = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    loadAbortRef.current = ctrl;
+    const { signal } = ctrl;
     setLoading(true);
     setError(null);
     setLoadingProgress(0);
@@ -959,6 +1088,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (signal.aborted) return;
       setCoins(initialCoins);
       setLoading(false);
 
@@ -972,6 +1102,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       const researchCtxRef = { current: buildMarketContext(undefined, fearGreedRef.current) };
 
       const applyAssetKlines = (assetId: string, klines: Record<string, Kline[]>) => {
+        if (signal.aborted) return;
         klineCacheRef.current.set(assetId, {
           ...(klineCacheRef.current.get(assetId) ?? {}),
           ...klines,
@@ -985,7 +1116,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
               if (coin.id !== assetId || !hasIndicatorSupport(coin)) return coin;
               const updated = {
                 ...coin,
-                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current),
+                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
               };
               return enrichCoinWithResearch(
                 updated,
@@ -1026,7 +1157,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
               }
               const updated = {
                 ...coin,
-                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current),
+                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
               };
               return enrichCoinWithResearch(
                 updated,
@@ -1053,10 +1184,12 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
           onProgress?.(done, total);
         };
 
+        if (signal.aborted) return;
         try {
-          await streamKlinesFromServer(assetRefs, intervals, apply);
+          await streamKlinesFromServer(assetRefs, intervals, apply, signal);
           return;
         } catch { /* SSE failed */ }
+        if (signal.aborted) return;
 
         try {
           const map = await batchKlinesFromServer(assetRefs, intervals);
@@ -1096,15 +1229,24 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      const markSynced = (tfs: string[]) => {
+        const t = Date.now();
+        tfs.forEach(tf => { lastTfSyncRef.current[tf] = t; });
+      };
+      // Keşdən oxunan köhnə seriyalar ilk yeniləmədə boşluq kimi aşkarlanıb tam yüklənir
+      markSynced(['15m', '30m', '1h', '4h']);
       await loadKlines(['15m', '30m', '1h', '4h'], (done, total) => {
         setLoadingProgress(5 + Math.round((done / total) * 90));
       });
+      if (signal.aborted) return;
 
       // Qısa TF-lər (1m/5m) — MACD/RSI dinamik üçün dərhal yüklə
       if (!isBinanceBanned()) {
+        markSynced(['1m', '5m']);
         await loadKlines(['1m', '5m'], (done, total) => {
           setLoadingProgress(95 + Math.round((done / Math.max(total, 1)) * 3));
         });
+      if (signal.aborted) return;
       }
 
       finalizeResearch();
@@ -1112,12 +1254,14 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       setLoadingProgress(98);
 
       if (!isBinanceBanned()) {
+        markSynced(['1d']);
         loadKlines(['1d']).then(() => writeKlineCache(klineCacheRef.current)).catch(() => {});
       }
 
       setLoadingProgress(100);
 
     } catch (err: unknown) {
+      if (signal.aborted) return;
       const msg = err instanceof BinanceBanError
         ? err.message
         : err instanceof Error ? err.message : 'Failed to load market data';
@@ -1131,9 +1275,17 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, [coins]);
 
   useEffect(() => {
-    const timer = setInterval(() => { void refreshNonCryptoKlines(); }, 60_000);
-    return () => clearInterval(timer);
-  }, [refreshNonCryptoKlines]);
+    const timer = setInterval(() => { void refreshKlines(); }, 60_000);
+    // Tab yenidən görünəndə gözləmədən yenilə (gizli ikən sorğu getmir)
+    const onVisible = () => {
+      if (!document.hidden && Date.now() - lastRefreshAtRef.current > 30_000) void refreshKlines();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshKlines]);
 
   useEffect(() => {
     loadData();
@@ -1144,15 +1296,23 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       ws.destroy();
       wsRef.current = null;
       if (flashSweepRef.current) clearTimeout(flashSweepRef.current);
+      // Yarımçıq yükləməni və engine hesablama zəncirini dayandır
+      loadAbortRef.current?.abort();
+      enginePrefillRef.current++;
     };
   }, []);
 
+  // Updater daxilində başqa setState çağırmırıq (React updater-i təkrar
+  // işlədə bilər və istiqamət iki dəfə dəyişib yerində qalırdı).
+  const sortKeyRef = useRef(sortKey);
+  sortKeyRef.current = sortKey;
   const handleSort = useCallback((key: SortKey) => {
-    setSortKey(prev => {
-      if (prev === key) { setSortDir(d => d === 'asc' ? 'desc' : 'asc'); return prev; }
+    if (sortKeyRef.current === key) {
+      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortKey(key);
       setSortDir('desc');
-      return key;
-    });
+    }
   }, []);
 
   const showIndicatorColumns = true;
@@ -1270,6 +1430,12 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
           c.syncStatus === 'STRONG' || c.syncStatus === 'GOOD',
         );
         break;
+      case 'engineLong':
+        result = result.filter(c => c.engine?.signal === 'CONFIRMED_LONG' || c.engine?.signal === 'EARLY_LONG');
+        break;
+      case 'engineShort':
+        result = result.filter(c => c.engine?.signal === 'CONFIRMED_SHORT' || c.engine?.signal === 'EARLY_SHORT');
+        break;
     }
 
     result.sort((a, b) => {
@@ -1328,6 +1494,10 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         case 'stopLoss':   av = a.stopLoss ?? -1;   bv = b.stopLoss ?? -1;   break;
         case 'takeProfit': av = a.takeProfit ?? -1; bv = b.takeProfit ?? -1; break;
         case 'riskReward': av = a.riskReward ?? -1; bv = b.riskReward ?? -1; break;
+        case 'engine':
+          av = a.engine ? a.engine.longScore - a.engine.shortScore : -999;
+          bv = b.engine ? b.engine.longScore - b.engine.shortScore : -999;
+          break;
         default: av = a.volume24h; bv = b.volume24h;
       }
       // NaN in either operand would make the comparator inconsistent and
@@ -1349,7 +1519,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       visibleOptionalFilters, visibleAnalysisTfs,
       setSortKey, setSortDir, setFilter, setSearchQuery,
       handleSort, toggleRsiCol, toggleExtraCol, addOptionalFilter, removeOptionalFilter,
-      toggleAnalysisTf, refresh: loadData, syncAssetKlines,
+      toggleAnalysisTf, refresh: loadData, syncAssetKlines, getAssetKlines,
       favorites, toggleFavorite, showOnlyFavorites, setShowOnlyFavorites,
       density, setDensity,
     }}>

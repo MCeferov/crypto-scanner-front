@@ -395,6 +395,52 @@ export const HeatmapRow = memo(function HeatmapRow({
           </td>
         );
 
+      case 'engine': {
+        if (!loaded) return <SkeletonCell key={colId} w={72} />;
+        const e = coin.engine;
+        if (!e) {
+          return (
+            <td key={colId} className="px-2 py-2 text-center" style={{ minWidth: 96 }}>
+              <span className="text-xs" style={{ color: 'var(--dim)' }} title="Kifayət qədər bağlanmış şam yoxdur">—</span>
+            </td>
+          );
+        }
+        const isLong = e.signal?.endsWith('LONG');
+        const isEarly = e.signal?.startsWith('EARLY');
+        const color = e.signal ? (isLong ? '#26a69a' : '#ef5350') : 'var(--dim)';
+        const title = [
+          `TF ${e.tf} · ${e.state} · strategiya: ${e.strategy}`,
+          `LONG ${e.longScore} / SHORT ${e.shortScore} (texniki uyğunluq, ehtimal deyil)`,
+          e.signal ? `${e.signal.replace('_', ' ')} · bal ${e.signalScore} · ${e.signalBarsAgo} şam əvvəl` : 'Son 3 şamda siqnal yoxdur',
+          e.stopLoss !== null ? `SL ${formatPrice(e.stopLoss)} · TP1 ${formatPrice(e.tp1 ?? 0)} · TP2 ${formatPrice(e.tp2 ?? 0)} · R:R ${e.rr?.toFixed(2)}` : '',
+          e.tradeStatus ? `Status: ${e.tradeStatus}` : '',
+        ].filter(Boolean).join('\n');
+        return (
+          <td key={colId} className="px-2 py-2 text-center" style={{ minWidth: 96 }}>
+            <div className="flex flex-col items-center leading-tight" title={title}>
+              {e.signal ? (
+                <span
+                  className="inline-block font-bold rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap"
+                  style={{
+                    color,
+                    border: `1px ${isEarly ? 'dashed' : 'solid'} ${color}`,
+                  }}
+                >
+                  {isEarly ? 'E' : 'C'} {isLong ? 'LONG' : 'SHORT'} {e.signalScore}
+                </span>
+              ) : (
+                <span className="text-[10px]" style={{ color: 'var(--dim)' }}>—</span>
+              )}
+              <span className="font-mono text-[10px] mt-0.5">
+                <span style={{ color: '#26a69a' }}>{e.longScore}</span>
+                <span style={{ color: 'var(--dim)' }}> / </span>
+                <span style={{ color: '#ef5350' }}>{e.shortScore}</span>
+              </span>
+            </div>
+          </td>
+        );
+      }
+
       case 'sl':
         return !loaded ? <SkeletonCell key={colId} w={52} /> : (
           <td key={colId} className="px-2 py-2 text-right" style={{ minWidth: 72 }}>

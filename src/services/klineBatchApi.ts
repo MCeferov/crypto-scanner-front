@@ -52,13 +52,17 @@ function streamChunk(
   assets: KlineAssetRef[],
   intervals: readonly string[],
   onAsset: (id: string, klines: Record<string, Kline[]>) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { resolve(); return; }
     const qs = new URLSearchParams({
       assets: encodeAssets(assets),
       intervals: intervals.join(','),
     });
     const es = new EventSource(apiUrl(`/api/markets/klines/stream?${qs}`));
+    // Provider unmount olanda (logout və s.) axını bağla — server də dayanır
+    signal?.addEventListener('abort', () => { es.close(); resolve(); }, { once: true });
 
     es.onmessage = (ev) => {
       try {
@@ -97,13 +101,16 @@ export async function streamKlinesFromServer(
   assets: KlineAssetRef[],
   intervals: readonly string[],
   onAsset: (id: string, klines: Record<string, Kline[]>, done: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   let done = 0;
   for (const group of chunkAssets(assets)) {
+    if (signal?.aborted) return;
     await streamChunk(group, intervals, (id, klines) => {
+      if (signal?.aborted) return;
       done++;
       onAsset(id, klines, done, assets.length);
-    });
+    }, signal);
   }
 }
 
@@ -111,11 +118,12 @@ async function batchChunk(
   assets: KlineAssetRef[],
   intervals: readonly string[],
   refresh: boolean,
+  tail?: number,
 ): Promise<Map<string, Record<string, Kline[]>>> {
   const res = await fetch(apiUrl('/api/markets/klines/batch'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ assets, intervals, refresh }),
+    body: JSON.stringify(tail ? { assets, intervals, refresh, tail } : { assets, intervals, refresh }),
   });
   if (!res.ok) throw new Error(`Batch klines failed: ${res.status}`);
   const json = await res.json() as { data: Record<string, Record<string, Kline[]>> };
@@ -127,13 +135,16 @@ export async function batchKlinesFromServer(
   assets: KlineAssetRef[],
   intervals: readonly string[] = ESSENTIAL_TIMEFRAMES,
   refresh = false,
+  /** Yalnız son N şam — periodik yeniləmə üçün (mergeKlines ilə birləşdir) */
+  tail?: number,
 ): Promise<Map<string, Record<string, Kline[]>>> {
+  const t = tail ? Math.max(1, Math.min(1000, Math.ceil(tail))) : undefined;
   const groups = chunkAssets(assets);
-  if (groups.length === 1) return batchChunk(assets, intervals, refresh);
+  if (groups.length === 1) return batchChunk(assets, intervals, refresh, t);
 
   const merged = new Map<string, Record<string, Kline[]>>();
   for (const group of groups) {
-    const part = await batchChunk(group, intervals, refresh);
+    const part = await batchChunk(group, intervals, refresh, t);
     part.forEach((klines, id) => merged.set(id, klines));
   }
   return merged;

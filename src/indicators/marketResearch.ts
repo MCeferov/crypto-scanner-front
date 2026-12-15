@@ -1,4 +1,5 @@
 import type { CoinData } from '../context/MarketContext';
+import { closedKlineMap } from '../utils/klineMerge';
 import type { ChartSignal } from './chartAnalysis';
 import type { FearGreedData } from '../services/fearGreedApi';
 import { computeUnifiedSetup, setupLabelFromSignal } from './setupSignal';
@@ -243,6 +244,8 @@ export function enrichCoinWithResearch(
   klines?: Record<string, Kline[]>,
   indicatorTf: '1m' | '5m' | '15m' | '1h' | '4h' | '1d' = '1h',
 ): CoinData {
+  // Siqnal yaşları/setup yalnız bağlanmış şamlarla (repaint olmasın)
+  if (klines) klines = closedKlineMap(klines);
   const withResearch = { ...coin, ...computeMarketResearch(coin, ctx) };
 
   const primaryTf = getPrimaryAnalysisTf(activeTfs);
@@ -331,6 +334,12 @@ export function enrichCoinWithResearch(
     sentimentLabel: sentiment.label,
   };
 
+  // SL/TP istiqaməti setup ilə uyğun olmalıdır. Zone modulu istiqaməti
+  // qiymətin zonaya yaxınlığından təxmin edir; SELL setup-da LONG SL/TP
+  // (SL qiymətdən aşağı) göstərilirdi və confidence-in R:R komponenti də
+  // səhv tərəfin R:R-i ilə hesablanırdı. Confidence-dən ƏVVƏL düzəldilir.
+  Object.assign(afterSetup, alignSlTpWithSetup(afterSetup, synced.setupSignal));
+
   const conf = computeConfidenceScore({
     coin: afterSetup,
     rsiAnalysis: {
@@ -394,6 +403,36 @@ export function enrichCoinWithResearch(
       macdCandles: 0, stCandles: 0, stochCandles: 0, haCandles: 0,
       chartCandles: 0, aiCandles: 0, zoneCandles: 0, setupCandles: 0, rsiCandles: 0,
     }),
+  };
+}
+
+function alignSlTpWithSetup(
+  coin: CoinData,
+  setup: CoinData['setupSignal'],
+): Partial<Pick<CoinData, 'stopLoss' | 'takeProfit' | 'riskReward' | 'riskRewardNote'>> {
+  const buy = setup === 'BUY' || setup === 'STRONG_BUY';
+  const sell = setup === 'SELL' || setup === 'STRONG_SELL';
+  const { price, atr, stopLoss } = coin;
+  if ((!buy && !sell) || stopLoss === null || !(price > 0)) return {};
+  const consistent = buy ? stopLoss < price : stopLoss > price;
+  if (consistent) return {};
+  if (atr === null || !(atr > 0)) {
+    // ATR yoxdursa yanlış istiqamətli səviyyə göstərməkdənsə gizlət
+    return { stopLoss: null, takeProfit: null, riskReward: null, riskRewardNote: 'SL/TP setup istiqamətinə uyğun hesablana bilmədi' };
+  }
+  if (buy) {
+    const sl = price - 1.5 * atr;
+    const tp = coin.supplyZonePrice !== null && coin.supplyZonePrice > price ? coin.supplyZonePrice : price + 2.5 * atr;
+    return {
+      stopLoss: sl, takeProfit: tp, riskReward: (tp - price) / (price - sl),
+      riskRewardNote: 'SL=1.5×ATR, TP=supply/2.5×ATR (setup istiqamətinə uyğunlaşdırıldı)',
+    };
+  }
+  const sl = price + 1.5 * atr;
+  const tp = coin.demandZonePrice !== null && coin.demandZonePrice < price ? coin.demandZonePrice : price - 2.5 * atr;
+  return {
+    stopLoss: sl, takeProfit: tp, riskReward: (price - tp) / (sl - price),
+    riskRewardNote: 'SL=1.5×ATR, TP=demand/2.5×ATR (setup istiqamətinə uyğunlaşdırıldı)',
   };
 }
 
