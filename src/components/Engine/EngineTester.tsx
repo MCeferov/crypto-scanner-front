@@ -12,7 +12,7 @@ import { AMBER, GREEN, RED, Row, fmtMoney, fmtPct, fmtPf } from './ui';
 
 const MIN_TRADES_FOR_CONFIDENCE = 30;
 
-function StatsBlock({ st, title }: { st: Stats; title?: string }) {
+export function StatsBlock({ st, title }: { st: Stats; title?: string }) {
   return (
     <div className="mb-2">
       {title && <p className="text-[10px] font-semibold uppercase mb-0.5" style={{ color: 'var(--chart-text-dim)' }}>{title}</p>}
@@ -34,9 +34,9 @@ function StatsBlock({ st, title }: { st: Stats; title?: string }) {
   );
 }
 
-interface TestRow { label: string; stats: Stats; bars: number }
+export interface TestRow { label: string; stats: Stats; bars: number }
 
-function TestTable({ rows }: { rows: TestRow[] }) {
+export function TestTable({ rows }: { rows: TestRow[] }) {
   return (
     <table className="w-full text-[10px] font-mono mt-1">
       <thead>

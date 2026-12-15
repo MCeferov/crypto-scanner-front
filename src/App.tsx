@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { Route, Switch } from 'wouter';
-import { AuthProvider } from './context/AuthContext';
+import { useEffect } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { startEngineSettingsSync } from './indicators/engine/settingsSync';
 import { LocaleProvider } from './context/LocaleContext';
 import { MarketProvider } from './context/MarketContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
@@ -18,6 +20,17 @@ import { NotFoundPage } from './pages/not-found';
 
 const queryClient = new QueryClient();
 
+/** Engine parametrlərini istifadəçinin server profili ilə sinxronlaşdırır (cihazlar arası) */
+function EngineSettingsSyncMount() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    void startEngineSettingsSync(userId);
+    return () => { void startEngineSettingsSync(null); };
+  }, [userId]);
+  return null;
+}
+
 function AuthenticatedApp() {
   // MarketProvider lives INSIDE the auth guard: unauthenticated visitors must
   // not boot the whole market pipeline (WebSocket + kline batches) just to be
@@ -25,6 +38,7 @@ function AuthenticatedApp() {
   return (
     <ProtectedRoute>
       <MarketProvider>
+        <EngineSettingsSyncMount />
         <Switch>
           <Route path="/dashboard" component={DashboardPage} />
           <Route path="/" component={HomePage} />

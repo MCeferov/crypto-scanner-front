@@ -16,6 +16,9 @@ import { batchKlinesFromServer, toKlineAssetRef } from '../../services/klineBatc
 import { formatPrice } from '../../utils/formatters';
 import { EngineTester } from './EngineTester';
 import { EngineSettingsForm } from './EngineSettingsForm';
+import { EmailAlerts, ServerBacktest, ServerSignalLog } from './ServerSections';
+import { useServerEngine } from '../../hooks/useServerEngine';
+import { useEngineSettingsSync } from '../../indicators/engine/settingsSync';
 import { AMBER, Badge, Dot, GREEN, RED, Row, ScoreBar, Section, Select, fmtMoney } from './ui';
 
 interface Props {
@@ -32,7 +35,51 @@ function isStale(arr: { openTime: number }[] | undefined, tf: EngineTf, now: num
   return now - last.openTime > 2 * TF_MS[tf] + 15_000;
 }
 
-export function EnginePanel({ coin, live, chartInterval }: Props) {
+const SOURCE_KEY = 'engine:source';
+type SourcePref = 'auto' | 'browser';
+function loadSourcePref(): SourcePref {
+  try { return localStorage.getItem(SOURCE_KEY) === 'browser' ? 'browser' : 'auto'; } catch { return 'auto'; }
+}
+
+/** Kripto aktivin Binance cütü (cədvəldə symbol "BTC" kimi saxlanır) */
+export function serverSymbolOf(coin: CoinData): string | null {
+  if (coin.type !== 'crypto') return null;
+  const s = coin.symbol.toUpperCase();
+  return s.endsWith('USDT') ? s : `${s}USDT`;
+}
+
+/**
+ * Server nəticəsi ilə render xətası olarsa (məs. gözlənilməz JSON forması)
+ * panel sınmasın: bu sessiyada brauzer hesablamasına keçilir.
+ */
+class PanelBoundary extends React.Component<
+  { onServerError: () => void; serverBroken: boolean; children: React.ReactNode },
+  { error: boolean }
+> {
+  state = { error: false };
+  static getDerivedStateFromError() { return { error: true }; }
+  componentDidCatch() { if (!this.props.serverBroken) this.props.onServerError(); }
+  componentDidUpdate(prev: { serverBroken: boolean }) {
+    if (!prev.serverBroken && this.props.serverBroken && this.state.error) this.setState({ error: false });
+  }
+  render() {
+    if (this.state.error) {
+      return <div className="p-3 text-xs" style={{ color: 'var(--chart-text-dim)' }}>Panel göstərilə bilmədi. Səhifəni yeniləyin.</div>;
+    }
+    return this.props.children;
+  }
+}
+
+export function EnginePanel(props: Props) {
+  const [serverBroken, setServerBroken] = useState(false);
+  return (
+    <PanelBoundary serverBroken={serverBroken} onServerError={() => setServerBroken(true)}>
+      <EnginePanelInner {...props} serverBroken={serverBroken} />
+    </PanelBoundary>
+  );
+}
+
+function EnginePanelInner({ coin, live, chartInterval, serverBroken }: Props & { serverBroken: boolean }) {
   const { getAssetKlines, syncAssetKlines, coins } = useMarket();
   const [settings, setSettings] = useEngineSettings();
   const [followChart, setFollowChart] = useState(true);
@@ -43,7 +90,24 @@ export function EnginePanel({ coin, live, chartInterval }: Props) {
 
   // coin obyekti hər klines sinxronunda yenilənir → keşi yenidən oxu
   const klineMap = useMemo(() => getAssetKlines(coin.id), [coin, getAssetKlines]);
-  const result = useEngineRun(klineMap, tf, settings, live);
+  const localResult = useEngineRun(klineMap, tf, settings, live);
+
+  // Server (təsdiqlənmiş şamlar, canlı SSE) — yalnız kripto və SAFE rejimdə.
+  // FAST rejim formalaşan şamı hesablayır, bu yalnız brauzerdə mümkündür.
+  const [sourcePref, setSourcePrefState] = useState<SourcePref>(loadSourcePref);
+  const setSourcePref = (v: SourcePref) => {
+    setSourcePrefState(v);
+    try { localStorage.setItem(SOURCE_KEY, v); } catch { /* ignore */ }
+  };
+  const serverSymbol = serverSymbolOf(coin);
+  const serverWanted = !!serverSymbol && settings.repaintMode === 'safe' && sourcePref === 'auto' && !serverBroken;
+  const server = useServerEngine(serverSymbol, tf, settings, serverWanted);
+  // Axın səssizcə ilişibsə (növbəti şam çoxdan bağlanmalı idi) köhnə nəticə göstərilmir
+  const serverFresh = server.lastOpenTime != null && Date.now() < server.lastOpenTime + 2 * TF_MS[tf] + 30_000;
+  const useServer = serverWanted && !!server.result?.ok && serverFresh
+    && (server.status === 'live' || server.status === 'reconnecting' || server.status === 'delayed');
+  const result = useServer ? server.result : localResult;
+  const sync = useEngineSettingsSync();
   const alerts = useEngineAlerts(result, coin.baseAsset || coin.symbol, settings);
 
   // Siqnalları qrafikə ötür (yalnız panelin TF-i qrafiklə eynidirsə çəkilir)
@@ -134,6 +198,24 @@ export function EnginePanel({ coin, live, chartInterval }: Props) {
         {settings.repaintMode === 'safe' ? 'SAFE' : 'FAST'}
       </button>
       <span className="text-[10px] uppercase" style={{ color: 'var(--chart-text-dim)' }}>{settings.execMode}</span>
+      {serverSymbol && (
+        <button
+          type="button"
+          onClick={() => setSourcePref(sourcePref === 'auto' ? 'browser' : 'auto')}
+          className="rounded px-1.5 py-0.5 text-[10px] font-bold border"
+          style={{ borderColor: useServer ? GREEN : 'var(--chart-border)', color: useServer ? GREEN : 'var(--chart-text-dim)' }}
+          title={useServer
+            ? `SERVER: təsdiqlənmiş şamlar, canlı axın (${server.status}). Mühərrik imzası ${server.serverHash?.slice(0, 8)} = brauzer. Klikləyin: yalnız brauzer.`
+            : sourcePref === 'browser' ? 'BRAUZER: hesablama bu cihazda. Klikləyin: server.'
+            : settings.repaintMode === 'fast' ? 'FAST rejim yalnız brauzerdə hesablanır (server yalnız bağlanmış şamlarla işləyir).'
+            : server.status === 'mismatch' ? `Server mühərrik versiyası fərqlidir (${server.serverHash?.slice(0, 8)} ≠ ${__ENGINE_HASH__.slice(0, 8)}) — brauzer hesablaması.`
+            : server.status === 'failed' ? `Server axını açılmadı (${server.error ?? 'xəta'}) — brauzer hesablaması.`
+            : serverBroken ? 'Server nəticəsi göstərilə bilmədi — brauzer hesablaması.'
+            : 'Serverə qoşulur… hələlik brauzer hesablaması.'}
+        >
+          {useServer ? `SERVER${server.status === 'live' ? ' ●' : ' …'}` : 'BRAUZER'}
+        </button>
+      )}
       {loadingTf && <span className="text-[10px]" style={{ color: 'var(--chart-text-dim)' }}>yenilənir…</span>}
     </div>
   );
@@ -366,7 +448,7 @@ export function EnginePanel({ coin, live, chartInterval }: Props) {
 
       <Section title={`Alert jurnalı (${alerts.length})`} defaultOpen={false}>
         {alerts.length === 0 ? (
-          <p style={{ color: 'var(--chart-text-dim)' }}>Bu sessiyada alert olmayıb. Alert-lər yalnız səhifə açıq olanda işləyir.</p>
+          <p style={{ color: 'var(--chart-text-dim)' }}>Bu sessiyada alert olmayıb. Bu alert-lər yalnız səhifə açıq olanda işləyir — səhifə bağlı olanda üçün "Email bildirişləri" bölməsinə baxın.</p>
         ) : alerts.map((a, k) => (
           <p key={k} className="text-[10px] py-0.5 border-b" style={{ borderColor: 'var(--chart-border)', color: a.fast ? AMBER : 'var(--chart-text)' }}>
             {new Date(a.at).toLocaleTimeString()} — {a.text}
@@ -374,13 +456,35 @@ export function EnginePanel({ coin, live, chartInterval }: Props) {
         ))}
       </Section>
 
+      {serverSymbol && (
+        <Section title="Siqnal jurnalı (server)" defaultOpen={false}>
+          <ServerSignalLog symbol={serverSymbol} tf={tf} settingsHash={server.settingsHash} />
+        </Section>
+      )}
+
+      {serverSymbol && (
+        <Section title="Email bildirişləri" defaultOpen={false}>
+          <EmailAlerts symbol={serverSymbol} tf={tf} settings={settings} />
+        </Section>
+      )}
+
       <Section title="Strategy Tester" defaultOpen={false}>
         {klineMap && (
           <EngineTester result={result} settings={settings} klineMap={klineMap} coins={coins} getAssetKlines={getAssetKlines} />
         )}
+        {serverSymbol && <ServerBacktest symbol={serverSymbol} tf={tf} settings={settings} />}
       </Section>
 
       <Section title="Parametrlər" defaultOpen={false}>
+        {sync.state !== 'off' && (
+          <p className="text-[10px] mb-1" style={{ color: sync.state === 'error' ? AMBER : 'var(--chart-text-dim)' }}>
+            {sync.state === 'loading' ? 'Profil yüklənir…'
+              : sync.state === 'saving' ? 'Hesaba yazılır…'
+              : sync.state === 'synced' ? `Hesabınızda saxlanılıb (v${sync.version}) — bütün cihazlarda eyni`
+              : sync.message}
+            {sync.state === 'synced' && sync.message ? ` · ${sync.message}` : ''}
+          </p>
+        )}
         <EngineSettingsForm s={settings} set={setSettings} />
       </Section>
 

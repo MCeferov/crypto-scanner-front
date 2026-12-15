@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 /**
  * `import.meta.dirname` only exists on Node >= 20.11 — on anything older it is
@@ -27,6 +29,36 @@ if (Number.isNaN(port) || port <= 0) {
 const basePath = process.env.BASE_PATH ?? "/";
 
 /**
+ * Trading Engine nüvəsinin imzası — backend-in scripts/sync-engine.mjs ilə EYNİ
+ * alqoritm (fayl siyahısı, CRLF→LF, sha256). Backend hər cavabda engine.hash
+ * qaytarır; uyğun gəlmirsə (deploy fərqi) panel server nəticəsini göstərmir,
+ * brauzerdə hesablayır. Siyahı backend-dəki CORE_FILES ilə eyni qalmalıdır.
+ */
+const ENGINE_CORE_FILES = [
+  "indicators/library/math.ts",
+  "indicators/engine/types.ts",
+  "indicators/engine/settings.ts",
+  "indicators/engine/series.ts",
+  "indicators/engine/structure.ts",
+  "indicators/engine/divergence.ts",
+  "indicators/engine/regime.ts",
+  "indicators/engine/mtf.ts",
+  "indicators/engine/risk.ts",
+  "indicators/engine/events.ts",
+  "indicators/engine/stats.ts",
+  "indicators/engine/engine.ts",
+  "indicators/engine/summary.ts",
+];
+function engineCoreHash(): string {
+  const combined = createHash("sha256");
+  for (const f of ENGINE_CORE_FILES) {
+    const text = readFileSync(path.resolve(configDir, "src", f), "utf8").replace(/\r\n/g, "\n");
+    combined.update(`${f}\n${createHash("sha256").update(text).digest("hex")}\n`);
+  }
+  return combined.digest("hex");
+}
+
+/**
  * Dev-only proxy target for the API. Unused by default — the app calls the
  * backend directly (see src/services/apiBase.ts). It only comes into play
  * with VITE_API_URL=proxy, which is the way to dodge CORS in dev or to work
@@ -39,6 +71,9 @@ const apiProxyTarget =
 export default defineConfig(({ command }) => ({
   base: basePath,
   plugins: [react(), tailwindcss()],
+  define: {
+    __ENGINE_HASH__: JSON.stringify(engineCoreHash()),
+  },
   // Production build only: strip console.* and debugger from the bundle so
   // operational hints (asset counts, API error objects, "restart the API"
   // notes) never reach a hostile client's DevTools. Dev keeps them.

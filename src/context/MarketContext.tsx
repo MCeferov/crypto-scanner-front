@@ -46,6 +46,7 @@ import { computeMarketSentiment } from '../indicators/marketSentiment';
 import { computeConfidenceScore } from '../indicators/confidenceScore';
 import { RSI_PERIOD, RSI_STRONG_OS, RSI_STRONG_OB } from '../indicators/signalConfig';
 import { summarizeEngine, subscribeEngineSettings, type EngineSummary } from '../indicators/engine/store';
+import { getServerSummary, refreshServerSummaries } from '../indicators/engine/serverSummaries';
 import { closedKlineMap, mergeKlines, TF_DURATION_MS } from '../utils/klineMerge';
 
 import type { AssetType } from '../types/asset';
@@ -380,6 +381,14 @@ function closedSignature(arr: Kline[] | undefined, now: number): string {
   return `${i + 1}|${k.openTime}|${k.open}|${k.high}|${k.low}|${k.close}|${k.volume}`;
 }
 
+function engineSummaryFor(symbol: string, assetType: AssetType | undefined, klineMap: Record<string, Kline[]>, tf: RsiTf): EngineSummary | null {
+  if (assetType === 'crypto') {
+    const fromServer = getServerSummary(symbol, tf);
+    if (fromServer !== undefined) return fromServer;
+  }
+  return summarizeEngine(klineMap, tf);
+}
+
 function computeIndicators(
   symbol: string,
   klineMap: Record<string, Kline[]>,
@@ -390,6 +399,8 @@ function computeIndicators(
   indicatorTf: RsiTf = '15m',
   /** Qərar mühərrikini də işlət (Engine sütunu/filtri aktivdirsə) */
   scanEngine = false,
+  /** Kripto üçün əvvəlcə server xülasəsi (təsdiqlənmiş şamlar), yoxdursa brauzer */
+  assetType?: AssetType,
 ): Partial<CoinData> {
   // Siqnallar yalnız bağlanmış şamlarla — açıq şamda yaranıb-itən (repaint)
   // siqnal olmasın. Canlı qiymət WebSocket-dən ayrıca gəlir.
@@ -595,7 +606,7 @@ function computeIndicators(
     confidenceSide: 'NONE',
     confidenceReasons: [],
     ...emptyAges,
-    engine: scanEngine ? summarizeEngine(klineMap, indicatorTf) : null,
+    engine: scanEngine ? engineSummaryFor(symbol, assetType, klineMap, indicatorTf) : null,
     indicatorsLoaded,
   };
 }
@@ -771,7 +782,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
           if (!merged || !hasIndicatorSupport(coin)) return coin;
           const updated = {
             ...coin,
-            ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
+            ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current, coin.type),
           };
           return enrichCoinWithResearch(
             updated,
@@ -889,7 +900,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       prev.map(coin => {
         const klines = klineCacheRef.current.get(coin.id);
         if (!klines) return coin;
-        return { ...coin, ...computeIndicators(coin.symbol, klines, coin.price, coin.priceChange24h, activeTfs, indTf, engineScanRef.current) };
+        return { ...coin, ...computeIndicators(coin.symbol, klines, coin.price, coin.priceChange24h, activeTfs, indTf, engineScanRef.current, coin.type) };
       }),
       fearGreedRef.current,
       activeTfs,
@@ -964,6 +975,23 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => subscribeEngineSettings(() => {
     if (engineScanRef.current) prefillEngineThenRecompute();
   }), [prefillEngineThenRecompute]);
+
+  // Engine sütunu üçün server xülasələri (kripto, təsdiqlənmiş şamlar). Hər
+  // dəqiqə və parametr dəyişəndə; gəlməsə cədvəl brauzer hesablamasında qalır.
+  useEffect(() => {
+    if (!engineScanOn) return;
+    let cancelled = false;
+    const run = async () => {
+      if (document.hidden) return;
+      const bases = coinsRef.current.filter(c => c.type === 'crypto').map(c => c.symbol);
+      const n = await refreshServerSummaries(bases, rsiTfRef.current);
+      if (!cancelled && n > 0) recomputeFromCache(activeTfsRef.current);
+    };
+    void run();
+    const id = setInterval(() => { void run(); }, 60_000);
+    const unsub = subscribeEngineSettings(() => { void run(); });
+    return () => { cancelled = true; clearInterval(id); unsub(); };
+  }, [engineScanOn, recomputeFromCache]);
 
   const getAssetKlines = useCallback(
     (assetId: string) => klineCacheRef.current.get(assetId),
@@ -1116,7 +1144,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
               if (coin.id !== assetId || !hasIndicatorSupport(coin)) return coin;
               const updated = {
                 ...coin,
-                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
+                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current, coin.type),
               };
               return enrichCoinWithResearch(
                 updated,
@@ -1157,7 +1185,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
               }
               const updated = {
                 ...coin,
-                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current),
+                ...computeIndicators(coin.symbol, merged, coin.price, coin.priceChange24h, activeTfsRef.current, rsiTfRef.current, engineScanRef.current, coin.type),
               };
               return enrichCoinWithResearch(
                 updated,
