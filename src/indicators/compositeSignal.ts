@@ -292,19 +292,39 @@ export function computeComposite(
   return { members: keys, score, cls, events, current, stats };
 }
 
-export function compositeMarkers(result: CompositeResult | null): SeriesMarker<UTCTimestamp>[] {
+/** Qrafikdə göstərilən növlər — config-in `show` sahəsi ilə eyni açarlar */
+export const COMPOSITE_SHOW_KEY: Record<Exclude<CompositeClass, 0>, keyof CompositeConfig['show']> = {
+  2: 'strongBuy',
+  1: 'buy',
+  [-1]: 'sell',
+  [-2]: 'strongSell',
+};
+
+/**
+ * Qrafik markerləri. Yazı (labels) sönülüdürsə yalnız rəngli ox qoyulur —
+ * STRONG siqnal daha böyük ox və tünd rənglə fərqlənir.
+ * `show` yalnız qrafikdəki görünüşü süzür; test statistikası hamısını sayır.
+ */
+export function compositeMarkers(
+  result: CompositeResult | null,
+  cfg?: Pick<CompositeConfig, 'labels' | 'show'>,
+): SeriesMarker<UTCTimestamp>[] {
   if (!result) return [];
-  return result.events.map(ev => {
-    const buy = ev.cls > 0;
-    return {
-      time: ev.time,
-      position: buy ? 'belowBar' : 'aboveBar',
-      color: COMPOSITE_COLOR[ev.cls],
-      shape: buy ? 'arrowUp' : 'arrowDown',
-      text: `Σ ${COMPOSITE_LABEL[ev.cls]}`,
-      size: Math.abs(ev.cls) === 2 ? 1.6 : 1,
-    } satisfies SeriesMarker<UTCTimestamp>;
-  });
+  const labels = cfg?.labels ?? false;
+  return result.events
+    .filter(ev => cfg?.show?.[COMPOSITE_SHOW_KEY[ev.cls]] ?? true)
+    .map(ev => {
+      const buy = ev.cls > 0;
+      const strong = Math.abs(ev.cls) === 2;
+      return {
+        time: ev.time,
+        position: buy ? 'belowBar' : 'aboveBar',
+        color: COMPOSITE_COLOR[ev.cls],
+        shape: buy ? 'arrowUp' : 'arrowDown',
+        text: labels ? COMPOSITE_LABEL[ev.cls] : '',
+        size: strong ? 1.6 : 1,
+      } satisfies SeriesMarker<UTCTimestamp>;
+    });
 }
 
 /** Panel histoqramı üçün data — yalnız hesablanmış (bağlanmış) şamlar */

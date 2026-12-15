@@ -317,7 +317,7 @@ export function useTradingChart(
     // Siqnal Cəmi — ayrıca marker qatı; confluence markerlərinə toxunmur
     const comp = compositeAllowedRef.current ? computeComposite(klines, s) : null;
     setComposite(comp);
-    const compMarkers = compositeMarkers(comp);
+    const compMarkers = compositeMarkers(comp, s.composite);
     if (compMarkers.length && candleSeriesRef.current) {
       compositeMarkersRef.current = createSeriesMarkers(candleSeriesRef.current, compMarkers);
     }
@@ -472,7 +472,7 @@ export function useTradingChart(
         const idx = pane.paneIndex();
         pane.setHeight(90);
         const hist = chart.addSeries(HistogramSeries, {
-          title: 'Σ Siqnal Cəmi',
+          title: 'Cəm skor',
           priceLineVisible: false,
           lastValueVisible: true,
           autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }),

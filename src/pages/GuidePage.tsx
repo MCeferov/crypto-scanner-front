@@ -179,7 +179,7 @@ const GUIDE: Group[] = [
               ['Skor', '−100 … +100. +100 = hamısı AL, −100 = hamısı SAT, 0 = bərabər.'],
               ['BUY / SELL', 'skor BUY həddindən (standart 50) yuxarı / aşağı.'],
               ['STRONG BUY / STRONG SELL', 'skor STRONG həddindən (standart 80) yuxarı / aşağı — demək olar ki, bütün indikatorlar razıdır.'],
-              ['Qrafikdə', '"Σ BUY", "Σ STRONG SELL" və s. oxlar; istəsəniz aşağıda skor paneli (rəngli sütunlar).'],
+              ['Qrafikdə', 'rəngli oxlar: yaşıl yuxarı = BUY, böyük tünd yaşıl = STRONG BUY, qırmızı aşağı = SELL, böyük tünd qırmızı = STRONG SELL. Yazı standart olaraq sönülüdür — menyudan "Oxların üstündə yazı" ilə açılır. "Qrafikdə göstər" bölməsində yalnız STRONG, yalnız BUY və ya yalnız SELL seçə bilərsiniz.'],
             ],
           },
           {

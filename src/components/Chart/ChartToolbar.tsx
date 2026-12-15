@@ -629,6 +629,47 @@ export function ChartToolbar({
                 <NumInput label="Test: neçə şam sonra" value={comp.horizon} min={1} max={200}
                   onChange={v => updateComp({ horizon: v })} />
               </div>
+              <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
+              <SignalSectionLabel color="var(--accent)">QRAFİKDƏ GÖSTƏR</SignalSectionLabel>
+              {([
+                ['strongBuy', 'STRONG BUY', '#00c853'],
+                ['buy', 'BUY', '#26a69a'],
+                ['sell', 'SELL', '#ef5350'],
+                ['strongSell', 'STRONG SELL', '#d50000'],
+              ] as const).map(([key, label]) => (
+                <SignalCheckRow
+                  key={`show-${key}`}
+                  checked={comp.show[key]}
+                  label={label}
+                  dim={!comp.enabled}
+                  onToggle={() => updateComp({ show: { ...comp.show, [key]: !comp.show[key] } })}
+                />
+              ))}
+              <div className="px-3 py-1 flex gap-1 flex-wrap">
+                {([
+                  ['Hamısı', { strongBuy: true, buy: true, sell: true, strongSell: true }],
+                  ['Yalnız STRONG', { strongBuy: true, buy: false, sell: false, strongSell: true }],
+                  ['Yalnız BUY', { strongBuy: true, buy: true, sell: false, strongSell: false }],
+                  ['Yalnız SELL', { strongBuy: false, buy: false, sell: true, strongSell: true }],
+                ] as const).map(([label, show]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => updateComp({ show: { ...show } })}
+                    className="px-2 py-0.5 rounded border text-[10px]"
+                    style={{ borderColor: 'var(--chart-border)', color: 'var(--chart-text)' }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
+              <SignalCheckRow
+                checked={comp.labels}
+                label="Oxların üstündə yazı (BUY, STRONG SELL…)"
+                dim={!comp.enabled}
+                onToggle={() => updateComp({ labels: !comp.labels })}
+              />
               <SignalCheckRow
                 checked={comp.pane}
                 label="Skor panelini göstər"

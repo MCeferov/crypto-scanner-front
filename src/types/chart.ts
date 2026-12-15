@@ -122,6 +122,10 @@ export interface CompositeConfig {
   horizon: number;
   /** Skor histoqramını ayrıca paneldə göstər */
   pane: boolean;
+  /** Markerlərin üstündə yazı ("STRONG BUY" və s.) — sönülü: yalnız ox */
+  labels: boolean;
+  /** Qrafikdə hansı siqnal növləri göstərilsin (test cədvəli hamısını sayır) */
+  show: { strongBuy: boolean; buy: boolean; sell: boolean; strongSell: boolean };
 }
 
 export const DEFAULT_COMPOSITE_CONFIG: CompositeConfig = {
@@ -131,6 +135,8 @@ export const DEFAULT_COMPOSITE_CONFIG: CompositeConfig = {
   strongLevel: 80,
   horizon: 10,
   pane: true,
+  labels: false,
+  show: { strongBuy: true, buy: true, sell: true, strongSell: true },
 };
 
 export interface IndicatorSettings {
@@ -240,6 +246,7 @@ export function loadChartSettings(): IndicatorSettings {
         ...base.composite,
         ...saved.composite,
         members: { ...base.composite.members, ...saved.composite?.members },
+        show: { ...base.composite.show, ...saved.composite?.show },
       },
     };
   } catch {
