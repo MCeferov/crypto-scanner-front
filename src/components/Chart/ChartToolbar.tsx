@@ -594,10 +594,21 @@ export function ChartToolbar({
       {/* Siqnal Cəmi — icazəli istifadəçilər üçün kompozit indikator */}
       {compositeAllowed && (
         <div className="relative" ref={compRef}>
-          <ToolButton active={compOpen || comp.enabled} onClick={() => setCompOpen(o => !o)} title="Siqnal Cəmi (kompozit indikator)">
+          <button
+            type="button"
+            onClick={() => setCompOpen(o => !o)}
+            title="Siqnal Cəmi (kompozit indikator) — ayarlar"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold border whitespace-nowrap"
+            style={{
+              color: comp.enabled ? '#fff' : 'var(--accent)',
+              background: comp.enabled ? 'var(--accent)' : 'var(--accent-soft)',
+              borderColor: 'var(--accent)',
+            }}
+          >
             <Sigma size={14} />
-            <span className="hidden sm:inline">Cəm</span>
-          </ToolButton>
+            <span>Siqnal Cəmi</span>
+            <ChevronDown size={12} />
+          </button>
           {compOpen && (
             <MenuSurface width={290} maxHeight={480}>
               <SignalCheckRow

@@ -173,7 +173,7 @@ const GUIDE: Group[] = [
         title: 'Siqnal Cəmi (Σ) — kompozit indikator',
         badge: 'Σ CƏM',
         body: [
-          { p: 'Qrafikin üst panelindəki "Cəm" düyməsi. Yalnız icazə verilmiş hesablarda görünür. RSI, MACD, Stoch RSI, Supertrend, Heikin Ashi (və seçdiyiniz digər indikatorlar) hər biri AL və ya SAT "səsi" verir; Siqnal Cəmi bu səsləri toplayır.' },
+          { p: 'Harada: coin səhifəsində qrafikin ÜSTÜNDƏ rəngli "Σ Siqnal Cəmi" düyməsi və qrafikin ALTINDA "Yandır" düyməli zolaq. Yalnız icazə verilmiş hesablarda (daxil olduqdan sonra) görünür. RSI, MACD, Stoch RSI, Supertrend, Heikin Ashi (və seçdiyiniz digər indikatorlar) hər biri AL və ya SAT "səsi" verir; Siqnal Cəmi bu səsləri toplayır.' },
           {
             list: [
               ['Skor', '−100 … +100. +100 = hamısı AL, −100 = hamısı SAT, 0 = bərabər.'],
@@ -184,8 +184,8 @@ const GUIDE: Group[] = [
           },
           {
             steps: [
-              '"Cəm" menyusunda "Siqnal Cəmi"ni yandırın.',
-              'İştirakçı indikatorları seçin, hədləri və "Test: neçə şam sonra" dəyərini yazın.',
+              'Qrafikin altındakı "Yandır" düyməsini basın — markerlər və test dərhal görünür.',
+              'İstəsəniz qrafikin üstündəki "Σ Siqnal Cəmi" menyusundan iştirakçı indikatorları, hədləri və "Test: neçə şam sonra" dəyərini dəyişin.',
               'Qrafikin altındakı "Σ Siqnal Cəmi" zolağında cari vəziyyəti və "Keçmiş test" cədvəlini görün.',
               'Coin və ya interval dəyişdikcə test yenidən hesablanır — hansı kombinasiyanın tarixdə işlədiyini müqayisə edin.',
             ],

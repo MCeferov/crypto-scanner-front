@@ -5,7 +5,7 @@ import { useEngineChartOverlay } from '../../hooks/useEngineChartOverlay';
 import { CHART_KLINE_LIMIT } from '../../services/klineBatchApi';
 import { ChartToolbar } from './ChartToolbar';
 import { Trend4x4Legend } from './Trend4x4Legend';
-import { CompositeStatsBar } from './CompositeStatsBar';
+import { CompositeOffBar, CompositeStatsBar } from './CompositeStatsBar';
 import { useFeatures } from '../../hooks/useFeatures';
 import { DrawingToolbar } from './drawing/DrawingToolbar';
 import { DrawingLayer, type DrawingLayerHandle } from './drawing/DrawingLayer';
@@ -235,7 +235,14 @@ export function TradingChart({
         </div>
       </div>
 
-      {compositeAllowed && composite && <CompositeStatsBar result={composite} />}
+      {compositeAllowed && (settings.composite.enabled && composite ? (
+        <CompositeStatsBar
+          result={composite}
+          onDisable={() => updateSettings({ composite: { ...settings.composite, enabled: false } })}
+        />
+      ) : (
+        <CompositeOffBar onEnable={() => updateSettings({ composite: { ...settings.composite, enabled: true } })} />
+      ))}
 
       <div
         className="px-3 py-1.5 border-t text-[10px]"

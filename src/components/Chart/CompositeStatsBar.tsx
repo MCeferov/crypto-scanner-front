@@ -51,7 +51,29 @@ function TradeLine({ title, t }: { title: string; t: TradeStats }) {
   );
 }
 
-export function CompositeStatsBar({ result }: { result: CompositeResult }) {
+/** İcazəli istifadəçidə indikator sönülüdürsə — bir kliklə yandırmaq üçün zolaq */
+export function CompositeOffBar({ onEnable }: { onEnable: () => void }) {
+  return (
+    <div
+      className="border-t flex items-center gap-2 px-3 py-2 text-xs flex-wrap"
+      style={{ borderColor: 'var(--chart-border)', background: 'var(--accent-soft)', color: 'var(--chart-text)' }}
+    >
+      <b style={{ color: 'var(--accent)' }}>Σ Siqnal Cəmi</b>
+      <span>— bütün indikatorların cəmi: BUY / SELL / STRONG BUY / STRONG SELL və keçmiş test.</span>
+      <span className="flex-1" />
+      <button
+        type="button"
+        onClick={onEnable}
+        className="px-3 py-1 rounded-md font-semibold"
+        style={{ background: 'var(--accent)', color: '#fff' }}
+      >
+        Yandır
+      </button>
+    </div>
+  );
+}
+
+export function CompositeStatsBar({ result, onDisable }: { result: CompositeResult; onDisable?: () => void }) {
   const [open, setOpen] = useState(true);
   const { current, stats } = result;
   const cls = current?.cls ?? 0;
@@ -90,6 +112,13 @@ export function CompositeStatsBar({ result }: { result: CompositeResult }) {
         <span style={{ color: 'var(--chart-text-dim)' }}>Keçmiş test</span>
         {open ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
       </button>
+      {onDisable && open && (
+        <div className="px-3 pb-1 -mt-1 text-right">
+          <button type="button" onClick={onDisable} className="text-[10px] underline" style={{ color: 'var(--chart-text-dim)' }}>
+            Siqnal Cəmini söndür
+          </button>
+        </div>
+      )}
 
       {open && result.members.length > 0 && (
         <div className="px-3 pb-2 space-y-2">

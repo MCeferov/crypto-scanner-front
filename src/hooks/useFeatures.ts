@@ -21,12 +21,19 @@ export function useFeatures(): { has: (f: string) => boolean; loading: boolean }
       return;
     }
     let cancelled = false;
-    setLoading(true);
-    fetchFeatures()
-      .then(f => { if (!cancelled) setFeatures(f); })
-      .catch(() => { if (!cancelled) setFeatures([]); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    const load = () => {
+      setLoading(true);
+      fetchFeatures()
+        .then(f => { if (!cancelled) setFeatures(f); })
+        // Şəbəkə xətasında əvvəlki siyahı saxlanılır — alət birdən yox olmasın
+        .catch(() => { /* keep previous */ })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    };
+    load();
+    // Yeni verilən icazə yenidən giriş etmədən görünsün: tab-a qayıdanda yenilə
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisible); };
   }, [userId]);
 
   return { has: (f: string) => features.includes(f), loading };
