@@ -13,6 +13,7 @@ import { HomePage } from './pages/HomePage';
 import { CoinDetailPage } from './pages/CoinDetailPage';
 import { AssetDetailPage } from './pages/AssetDetailPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { GuidePage } from './pages/GuidePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -41,6 +42,7 @@ function AuthenticatedApp() {
         <EngineSettingsSyncMount />
         <Switch>
           <Route path="/dashboard" component={DashboardPage} />
+          <Route path="/guide" component={GuidePage} />
           <Route path="/" component={HomePage} />
           <Route path="/coin/:symbol" component={CoinDetailPage} />
           <Route path="/asset/:type/:symbol" component={AssetDetailPage} />

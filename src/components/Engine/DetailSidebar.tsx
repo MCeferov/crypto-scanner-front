@@ -4,6 +4,7 @@ import type { AIAnalysisResult } from '../../services/aiAnalysis';
 import type { Kline } from '../../services/binanceApi';
 import type { LiveKline } from '../../hooks/useEngine';
 import { AIAnalysisPanel } from '../CoinDetail/AIAnalysisPanel';
+import { Link } from 'wouter';
 import { EnginePanel } from './EnginePanel';
 
 /**
@@ -67,6 +68,15 @@ export function DetailSidebar({
       <div className="flex border-b shrink-0" style={{ borderColor: 'var(--chart-border)' }}>
         {tabBtn('engine', 'Qərar mühərriki')}
         {tabBtn('ai', 'AI analiz')}
+        <Link href={tab === 'engine' ? '/guide#engine' : '/guide#ai'}>
+          <span
+            className="px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+            style={{ color: 'var(--chart-text-dim)' }}
+            title="Bu tab necə istifadə olunur — bələdçi"
+          >
+            ?
+          </span>
+        </Link>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {tab === 'engine'

@@ -97,6 +97,7 @@ export function Header() {
   const cryptoCoins = coins.filter(isCryptoAsset);
   const isMarkets = location === '/' || location.startsWith('/coin/') || location.startsWith('/asset/');
   const isDashboard = location === '/dashboard';
+  const isGuide = location === '/guide';
 
   const handleLogout = async () => {
     await logout();
@@ -138,6 +139,11 @@ export function Header() {
           <Link href="/dashboard">
             <span className={navClass(isDashboard)} style={navStyle(isDashboard)}>
               {t('nav.dashboard')}
+            </span>
+          </Link>
+          <Link href="/guide">
+            <span className={navClass(isGuide)} style={navStyle(isGuide)}>
+              {t('nav.guide')}
             </span>
           </Link>
         </nav>

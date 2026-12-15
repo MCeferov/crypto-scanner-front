@@ -4,6 +4,7 @@ export const messages: MessageTree = {
   nav: {
     markets: 'Bazarlar',
     dashboard: 'İdarə paneli',
+    guide: 'Bələdçi',
     logout: 'Çıxış',
     brand: 'Market Scanner',
     brandSub: 'Multi-asset',
