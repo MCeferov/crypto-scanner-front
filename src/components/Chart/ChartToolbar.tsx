@@ -245,7 +245,6 @@ export function ChartToolbar({
   const comp = settings.composite;
   const updateComp = (p: Partial<IndicatorSettings['composite']>) =>
     onUpdateSettings({ composite: { ...comp, ...p } });
-  const compCount = SIGNAL_INDICATORS.filter(i => comp.members[i.key]).length;
 
   const toggleSignal = (side: 'buy' | 'sell', key: SignalIndicatorKey) => {
     onUpdateSettings({
@@ -616,16 +615,13 @@ export function ChartToolbar({
                 label="Siqnal Cəmi"
                 onToggle={() => updateComp({ enabled: !comp.enabled })}
               />
-              <div className="px-3 py-1.5 text-[10px] leading-snug" style={{ color: 'var(--chart-text-dim)' }}>
-                Seçilmiş indikatorların AL/SAT səsləri toplanır: skor −100…+100.
-                Skor BUY həddindən yuxarı = <b>BUY</b>, STRONG həddindən yuxarı = <b>STRONG BUY</b>
-                (SELL üçün tərsi). Qərar mühərrikini dəyişmir. Altda keçmiş nəticələr görünür.
+              <div className="px-3 py-1.5 text-[10px] leading-snug space-y-1" style={{ color: 'var(--chart-text-dim)' }}>
+                <div>Bütün indikatorlar içindədir, seçmək lazım deyil:</div>
+                <div><b>Trend</b> (EMA 3/5, Supertrend, ADX/DMI, Keltner) · <b>Momentum</b> (RSI, Stoch RSI, CCI, MACD, TRIX, TSI) · <b>Həcm</b> (OBV, həcm təzyiqi, Relative Volume).</div>
+                <div><b>BUY</b> = trend 3/4 + momentum 4/6 eyni anda AL, həcm əks deyil.</div>
+                <div><b>STRONG BUY</b> = trend 4/4 + momentum 5/6 + həcm AL + ADX ≥ 20. SELL — tərsi.</div>
               </div>
-              <div className="px-3 py-1.5 space-y-1.5">
-                <NumInput label="BUY / SELL həddi" value={comp.buyLevel} min={1} max={100}
-                  onChange={v => updateComp({ buyLevel: v, strongLevel: Math.max(v, comp.strongLevel) })} />
-                <NumInput label="STRONG həddi" value={comp.strongLevel} min={1} max={100}
-                  onChange={v => updateComp({ strongLevel: Math.max(v, comp.buyLevel) })} />
+              <div className="px-3 py-1.5">
                 <NumInput label="Test: neçə şam sonra" value={comp.horizon} min={1} max={200}
                   onChange={v => updateComp({ horizon: v })} />
               </div>
@@ -676,24 +672,6 @@ export function ChartToolbar({
                 dim={!comp.enabled}
                 onToggle={() => updateComp({ pane: !comp.pane })}
               />
-              <div className="my-1 h-px" style={{ background: 'var(--chart-border)' }} />
-              <SignalSectionLabel color="var(--accent)">
-                İŞTİRAKÇILAR · {compCount} seçili
-              </SignalSectionLabel>
-              {SIGNAL_INDICATORS.map(ind => {
-                const blocked = ind.needsVolume === true && !hasVolume;
-                return (
-                  <SignalCheckRow
-                    key={`comp-${ind.key}`}
-                    checked={Boolean(comp.members[ind.key]) && !blocked}
-                    label={blocked ? `${ind.label} — həcm yoxdur` : ind.label}
-                    title={blocked ? 'Bu aktivdə həcm məlumatı yoxdur' : ind.note}
-                    dim={!comp.enabled || blocked}
-                    disabled={blocked}
-                    onToggle={() => updateComp({ members: { ...comp.members, [ind.key]: !comp.members[ind.key] } })}
-                  />
-                );
-              })}
             </MenuSurface>
           )}
         </div>

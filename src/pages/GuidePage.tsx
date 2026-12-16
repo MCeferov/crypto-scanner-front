@@ -170,34 +170,41 @@ const GUIDE: Group[] = [
       },
       {
         id: 'composite',
-        title: 'Siqnal Cəmi (Σ) — kompozit indikator',
-        badge: 'Σ CƏM',
+        title: 'Siqnal Cəmi (Σ) — hamısı bir indikatorda',
+        badge: 'Σ SİQNAL CƏMİ',
         body: [
-          { p: 'Harada: coin səhifəsində qrafikin ÜSTÜNDƏ rəngli "Σ Siqnal Cəmi" düyməsi və qrafikin ALTINDA "Yandır" düyməli zolaq. Yalnız icazə verilmiş hesablarda (daxil olduqdan sonra) görünür. RSI, MACD, Stoch RSI, Supertrend, Heikin Ashi (və seçdiyiniz digər indikatorlar) hər biri AL və ya SAT "səsi" verir; Siqnal Cəmi bu səsləri toplayır.' },
+          { p: 'Harada: coin səhifəsində qrafikin ÜSTÜNDƏ rəngli "Σ Siqnal Cəmi" düyməsi və qrafikin ALTINDA "Yandır" düyməli zolaq. Yalnız icazə verilmiş hesablarda (daxil olduqdan sonra) görünür.' },
+          { p: 'İndikator seçmək lazım deyil — hamısı içindədir və qruplara bölünüb. Hər qrup ayrıca yoxlanılır: bir indikatorun siqnalı kifayət deyil, qrupdakı indikatorların əksəriyyəti EYNİ ANDA eyni istiqaməti göstərməlidir.' },
+          {
+            table: {
+              head: ['Qrup', 'İndikatorlar', 'Razılıq şərti'],
+              rows: [
+                ['Trend', 'EMA 3/5, Supertrend, ADX/DMI, Keltner Channel', '4-dən ən azı 3-ü eyni istiqamətdə'],
+                ['Momentum', 'RSI, Stoch RSI, CCI, MACD, TRIX, TSI', '6-dan ən azı 4-ü eyni istiqamətdə'],
+                ['Həcm', 'OBV, Həcm təzyiqi, Relative Volume', '3-dən ən azı 2-si (həcm yoxdursa nəzərə alınmır)'],
+              ],
+            },
+          },
+          {
+            table: {
+              head: ['Siqnal', 'Şərt'],
+              rows: [
+                ['BUY', 'Trend razıdır AL + Momentum razıdır AL + Həcm SAT tərəfdə deyil.'],
+                ['STRONG BUY', 'Trend 4/4 + Momentum ən azı 5/6 + Həcm AL + ADX ≥ 20 (trend güclüdür) + struktur enən deyil.'],
+                ['SELL / STRONG SELL', 'Eyni şərtlər, tərs istiqamətdə.'],
+              ],
+            },
+          },
+          { p: 'İndikatorlar arasında gecikmə: adətən bir trend indikatoru o birindən 2–3 şam gec dönür. Bunu azaltmaq üçün hər indikatorun "erkən dönməsi" izlənir — onun göstəricisi (məs. MACD histoqramı, EMA 3 ilə 5 arasındakı məsafə) 2 şam ardıcıl zəifləyib yarıdan çox kiçilibsə, kəsişməni gözləmədən səsi yeni istiqamətə verilir (paneldə ↻ işarəsi). Real tarixçədə bu, siqnalı orta hesabla 1–2 şam tez verib.' },
           {
             list: [
-              ['Skor', '−100 … +100. +100 = hamısı AL, −100 = hamısı SAT, 0 = bərabər.'],
-              ['BUY / SELL', 'skor BUY həddindən (standart 50) yuxarı / aşağı.'],
-              ['STRONG BUY / STRONG SELL', 'skor STRONG həddindən (standart 80) yuxarı / aşağı — demək olar ki, bütün indikatorlar razıdır.'],
-              ['Qrafikdə', 'rəngli oxlar: yaşıl yuxarı = BUY, böyük tünd yaşıl = STRONG BUY, qırmızı aşağı = SELL, böyük tünd qırmızı = STRONG SELL. Yazı standart olaraq sönülüdür — menyudan "Oxların üstündə yazı" ilə açılır. "Qrafikdə göstər" bölməsində yalnız STRONG, yalnız BUY və ya yalnız SELL seçə bilərsiniz.'],
+              ['Qrafikin altındakı zolaq', 'cari vəziyyət: məsələn "Trend 4/4 AL · Momentum 5/6 AL · Həcm 2/3 AL". "Ətraflı" — hər indikatorun səsi, ADX, struktur, gecikmə ölçüsü və keçmiş test.'],
+              ['Qrafikdə', 'rəngli oxlar: yaşıl = BUY, böyük tünd yaşıl = STRONG BUY, qırmızı = SELL, böyük tünd qırmızı = STRONG SELL. Yazı istəyə görə açılır.'],
+              ['Qrafikdə göstər', 'menyudan yalnız STRONG, yalnız BUY və ya yalnız SELL seçmək olar.'],
+              ['Təkrar qoruması', 'eyni istiqamətdə ardıcıl siqnal verilmir; BUY-dan sonra güclənərsə bir dəfə STRONG BUY gəlir.'],
             ],
           },
-          {
-            steps: [
-              'Qrafikin altındakı "Yandır" düyməsini basın — markerlər və test dərhal görünür.',
-              'İstəsəniz qrafikin üstündəki "Σ Siqnal Cəmi" menyusundan iştirakçı indikatorları, hədləri və "Test: neçə şam sonra" dəyərini dəyişin.',
-              'Qrafikin altındakı "Σ Siqnal Cəmi" zolağında cari vəziyyəti və "Keçmiş test" cədvəlini görün.',
-              'Coin və ya interval dəyişdikcə test yenidən hesablanır — hansı kombinasiyanın tarixdə işlədiyini müqayisə edin.',
-            ],
-          },
-          {
-            list: [
-              ['Düz çıxıb %', 'siqnaldan N şam sonra qiymət siqnal istiqamətində olub.'],
-              ['Orta hərəkət', 'N şam sonra orta qiymət dəyişməsi (siqnal istiqamətinə görə; müsbət = yaxşı).'],
-              ['Siqnaldan siqnala', 'BUY-da alıb əks SELL-də satsaydınız: əməliyyat sayı, qazanc faizi, cəmi nəticə və PF.'],
-            ],
-          },
-          { warn: 'Bu indikator Qərar mühərrikini dəyişmir və ondan ayrıdır. Test qrafikdə yüklənmiş şamlarla, komissiyasız və stopsuz hesablanır — yalnız müqayisə üçündür, investisiya tövsiyəsi deyil.' },
+          { warn: 'Bu indikator Qərar mühərrikini dəyişmir, onun indikator hesablamalarını (eyni parametrlərlə) oxuyur. Siqnal yalnız bağlanmış şamda yaranır və sonradan dəyişmir. Keçmiş test komissiyasız və stopsuz hesablanır — müqayisə üçündür, investisiya tövsiyəsi deyil.' },
         ],
       },
     ],

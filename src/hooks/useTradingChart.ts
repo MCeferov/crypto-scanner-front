@@ -479,16 +479,10 @@ export function useTradingChart(
         }, idx);
         hist.setData(data);
         studySeriesRef.current.push(hist);
-        const lv = Math.min(100, Math.max(1, s.composite.buyLevel));
-        const sv = Math.min(100, Math.max(lv, s.composite.strongLevel));
-        for (const [price, color] of [
-          [sv, 'rgba(0,200,83,0.6)'], [lv, 'rgba(38,166,154,0.5)'],
-          [-lv, 'rgba(239,83,80,0.5)'], [-sv, 'rgba(213,0,0,0.6)'],
-        ] as const) {
-          hist.createPriceLine({
-            price, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '',
-          });
-        }
+        hist.createPriceLine({
+          price: 0, color: 'rgba(150,150,150,0.4)', lineWidth: 1,
+          lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: '',
+        });
       }
     }
 

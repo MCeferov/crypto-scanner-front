@@ -106,18 +106,13 @@ export const DEFAULT_SIGNAL_CONFIG: SignalEngineConfig = {
 };
 
 /**
- * "Siqnal Cəmi" — seçilmiş indikatorların istiqamətlərinin cəmi (səsvermə).
- * Mövcud confluence mühərrikindən (signals) tam ayrıdır: onu dəyişmir, öz
- * markerlərini qoyur. Yalnız icazəsi olan istifadəçilərə görünür.
+ * "Siqnal Cəmi" — sabit tərkibli qrup-əsaslı kompozit indikator
+ * (indicators/compositeSignal.ts). İndikator seçimi YOXDUR: tərkib Master
+ * Prompt-dakı kimidir. Yalnız görünüş ayarları burada saxlanılır.
+ * Yalnız icazəsi olan istifadəçilərə görünür.
  */
 export interface CompositeConfig {
   enabled: boolean;
-  /** Səsverməyə qatılan indikatorlar (SIGNAL_INDICATORS açarları) */
-  members: SignalParticipation;
-  /** |skor| >= buyLevel → BUY / SELL (0–100) */
-  buyLevel: number;
-  /** |skor| >= strongLevel → STRONG BUY / STRONG SELL (0–100) */
-  strongLevel: number;
   /** Keçmiş test: siqnaldan neçə şam sonra nəticə ölçülür */
   horizon: number;
   /** Skor histoqramını ayrıca paneldə göstər */
@@ -130,9 +125,6 @@ export interface CompositeConfig {
 
 export const DEFAULT_COMPOSITE_CONFIG: CompositeConfig = {
   enabled: false,
-  members: participation(true),
-  buyLevel: 50,
-  strongLevel: 80,
   horizon: 10,
   pane: true,
   labels: false,
@@ -245,7 +237,6 @@ export function loadChartSettings(): IndicatorSettings {
       composite: {
         ...base.composite,
         ...saved.composite,
-        members: { ...base.composite.members, ...saved.composite?.members },
         show: { ...base.composite.show, ...saved.composite?.show },
       },
     };

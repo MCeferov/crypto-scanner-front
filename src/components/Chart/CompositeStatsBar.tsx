@@ -7,7 +7,7 @@ import {
   type CompositeResult,
   type TradeStats,
 } from '../../indicators/compositeSignal';
-import { SIGNAL_INDICATOR_BY_KEY } from '../../types/chart';
+import { GROUP_LABEL, STRONG_ADX, type BarState, type GroupState } from '../../indicators/compositeSignal';
 
 /**
  * "Siqnal Cəmi"nin cari vəziyyəti və qrafikdəki tarixçə üzrə keçmiş testi.
@@ -73,6 +73,57 @@ export function CompositeOffBar({ onEnable }: { onEnable: () => void }) {
   );
 }
 
+function dirColor(d: number): string {
+  return d > 0 ? '#26a69a' : d < 0 ? '#ef5350' : 'var(--chart-text-dim)';
+}
+
+/** "Trend 3/4 AL" — qrupun razılıq vəziyyəti */
+function GroupChip({ g }: { g: GroupState }) {
+  const count = g.dir === 1 ? g.bull : g.dir === -1 ? g.bear : Math.max(g.bull, g.bear);
+  const lead = g.dir !== 0 ? g.dir : g.bull > g.bear ? 1 : g.bear > g.bull ? -1 : 0;
+  const word = g.dir === 1 ? 'AL' : g.dir === -1 ? 'SAT' : 'razı deyil';
+  return (
+    <span className="px-1.5 py-0.5 rounded whitespace-nowrap" style={{ background: 'var(--chart-surface)' }}>
+      {GROUP_LABEL[g.key]}{' '}
+      <b style={{ color: dirColor(g.dir) }}>
+        {count}/{g.total} {word}
+      </b>
+      {g.dir === 0 && lead !== 0 && (
+        <span style={{ color: 'var(--chart-text-dim)' }}> ({lead === 1 ? 'AL' : 'SAT'} tərəfə)</span>
+      )}
+    </span>
+  );
+}
+
+/** Hər indikatorun səsi — qrup-qrup */
+function VotesTable({ b, hasVolume }: { b: BarState; hasVolume: boolean }) {
+  const groups = [b.groups.trend, b.groups.momentum, b.groups.volume].filter(Boolean) as GroupState[];
+  return (
+    <div className="space-y-1">
+      {groups.map(g => (
+        <div key={g.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className="w-20 shrink-0 font-semibold" style={{ color: 'var(--chart-text-bright)' }}>{GROUP_LABEL[g.key]}</span>
+          {g.members.map(m => (
+            <span key={m.id} className="whitespace-nowrap" title={m.v.turning ? 'Erkən dönmə: köhnə istiqamət sönür, səs yeni istiqamətə verildi' : undefined}>
+              {m.label}{' '}
+              <b style={{ color: dirColor(m.v.vote) }}>
+                {m.v.vote === 1 ? 'AL' : m.v.vote === -1 ? 'SAT' : '—'}
+              </b>
+              {m.v.turning && <span style={{ color: '#f3a52f' }}> ↻</span>}
+            </span>
+          ))}
+        </div>
+      ))}
+      {!hasVolume && <div style={{ color: 'var(--chart-text-dim)' }}>Bu aktivdə həcm məlumatı yoxdur — Həcm qrupu nəzərə alınmır.</div>}
+      <div className="flex flex-wrap gap-x-3" style={{ color: 'var(--chart-text-dim)' }}>
+        <span>ADX (güc): <b style={{ color: b.adx >= STRONG_ADX ? 'var(--chart-text-bright)' : undefined }}>{b.adx.toFixed(1)}</b>{b.adx >= STRONG_ADX ? ' — güclü' : ' — zəif'}</span>
+        <span>Struktur: <b>{b.structureLabel}</b></span>
+        <span><span style={{ color: '#f3a52f' }}>↻</span> = erkən dönmə (kəsişmədən əvvəl tutuldu)</span>
+      </div>
+    </div>
+  );
+}
+
 export function CompositeStatsBar({ result, onDisable }: { result: CompositeResult; onDisable?: () => void }) {
   const [open, setOpen] = useState(true);
   const { current, stats } = result;
@@ -86,30 +137,23 @@ export function CompositeStatsBar({ result, onDisable }: { result: CompositeResu
         className="w-full flex items-center gap-2 px-3 py-1.5 text-left flex-wrap"
       >
         <b style={{ color: 'var(--chart-text-bright)' }}>Σ Siqnal Cəmi</b>
-        {result.members.length === 0 ? (
-          <span style={{ color: '#f3a52f' }}>İndikator seçilməyib — "Cəm" menyusundan seçin</span>
-        ) : current ? (
+        {current ? (
           <>
             <span className="px-1.5 py-0.5 rounded font-semibold" style={{ background: `${COMPOSITE_COLOR[cls]}22`, color: COMPOSITE_COLOR[cls] }}>
               {COMPOSITE_LABEL[cls]}
             </span>
-            <span>skor <b style={{ color: tone(current.score) }}>{current.score > 0 ? '+' : ''}{current.score}</b></span>
-            <span className="hidden md:inline" style={{ color: 'var(--chart-text-dim)' }}>
-              {Object.entries(current.votes).map(([k, v]) => (
-                <span key={k} className="mr-2">
-                  {SIGNAL_INDICATOR_BY_KEY[k]?.label ?? k}{' '}
-                  <b style={{ color: v === 1 ? '#26a69a' : v === -1 ? '#ef5350' : 'var(--chart-text-dim)' }}>
-                    {v === 1 ? 'AL' : v === -1 ? 'SAT' : '—'}
-                  </b>
-                </span>
-              ))}
+            {[current.groups.trend, current.groups.momentum, current.groups.volume]
+              .filter((g): g is GroupState => g !== null)
+              .map(g => <GroupChip key={g.key} g={g} />)}
+            <span className="hidden sm:inline" style={{ color: 'var(--chart-text-dim)' }}>
+              ADX <b>{current.adx.toFixed(0)}</b>
             </span>
           </>
         ) : (
           <span style={{ color: 'var(--chart-text-dim)' }}>hələ kifayət qədər şam yoxdur</span>
         )}
         <span className="flex-1" />
-        <span style={{ color: 'var(--chart-text-dim)' }}>Keçmiş test</span>
+        <span style={{ color: 'var(--chart-text-dim)' }}>Ətraflı</span>
         {open ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
       </button>
       {onDisable && open && (
@@ -120,8 +164,21 @@ export function CompositeStatsBar({ result, onDisable }: { result: CompositeResu
         </div>
       )}
 
-      {open && result.members.length > 0 && (
+      {open && current && (
         <div className="px-3 pb-2 space-y-2">
+          <VotesTable b={current} hasVolume={result.hasVolume} />
+          <div className="h-px" style={{ background: 'var(--chart-border)' }} />
+          <div>
+            <b>Gecikmə:</b>{' '}
+            trend indikatorları arasında orta fərq{' '}
+            <b>{stats.latency.trendSpread === null ? '—' : `${stats.latency.trendSpread.toFixed(1)} şam`}</b>,
+            momentum arasında <b>{stats.latency.momentumSpread === null ? '—' : `${stats.latency.momentumSpread.toFixed(1)} şam`}</b>.
+            Erkən dönmə qaydası siqnalı orta hesabla{' '}
+            <b style={{ color: '#26a69a' }}>
+              {stats.latency.avgBarsEarlier === null ? '—' : `${stats.latency.avgBarsEarlier.toFixed(1)} şam tez`}
+            </b>{' '}
+            verir{stats.latency.matched ? ` (${stats.latency.matched} siqnal üzrə)` : ''}.
+          </div>
           <div style={{ color: 'var(--chart-text-dim)' }}>
             Qrafikdəki tarixçə: {fmtDate(stats.from)} – {fmtDate(stats.to)} · {stats.bars} şam.
             "Düz çıxıb" = siqnaldan {stats.horizon} şam sonra qiymət siqnal istiqamətində olub.
