@@ -158,6 +158,8 @@ export interface IndicatorSettings {
   signals: SignalEngineConfig;
   /** Supply/Demand zone + formasiya analizi */
   analysis: { supplyZones: boolean; demandZones: boolean; patterns: boolean };
+  /** Qərar mühərrikinin qrafik qatı: EL/CL markerləri və açıq əməliyyatın Entry/SL/TP xətləri */
+  engineOverlay: { markers: boolean; lines: boolean };
   /** Kitabxana indikatorları — registr açarına görə vəziyyət + parametrlər */
   studies: StudySettings;
   composite: CompositeConfig;
@@ -184,6 +186,7 @@ export const DEFAULT_INDICATOR_SETTINGS: IndicatorSettings = {
   trend4x4: { enabled: false, signals: true, mtf: true },
   signals: { ...DEFAULT_SIGNAL_CONFIG, enabled: false },
   analysis: { supplyZones: false, demandZones: false, patterns: false },
+  engineOverlay: { markers: true, lines: true },
   studies: defaultStudySettings(),
   composite: DEFAULT_COMPOSITE_CONFIG,
 };
@@ -233,6 +236,7 @@ export function loadChartSettings(): IndicatorSettings {
         sell: { ...base.signals.sell, ...saved.signals?.sell },
       },
       analysis: { ...base.analysis, ...saved.analysis },
+      engineOverlay: { ...base.engineOverlay, ...saved.engineOverlay },
       studies,
       composite: {
         ...base.composite,

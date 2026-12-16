@@ -59,6 +59,7 @@ export function TradingChart({
     chartRef,
     CHART_TIMEFRAMES.find(t => t.key === timeframe)?.binance ?? '1h',
     closedBarSeq,
+    settings.engineOverlay,
   );
 
   const wrapperRef = useRef<HTMLDivElement>(null);

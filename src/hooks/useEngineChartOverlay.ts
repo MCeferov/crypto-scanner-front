@@ -30,6 +30,8 @@ export function useEngineChartOverlay(
   interval: string,
   /** Qrafik yenidən quruldu/şam bağlandı — yenidən çək */
   redrawSeq: number,
+  /** İstifadəçi seçimi: EL/CL markerləri və Entry/SL/TP xətləri ayrı-ayrı */
+  show: { markers: boolean; lines: boolean } = { markers: true, lines: true },
 ) {
   const overlay = useEngineOverlay();
   const hostRef = useRef<ISeriesApi<'Line'> | null>(null);
@@ -56,7 +58,9 @@ export function useEngineChartOverlay(
     const chart = chartRef.current;
     clear();
     if (!chart || !overlay || overlay.tf !== interval) return;
-    if (!overlay.markers.length && !overlay.trade) return;
+    const wantMarkers = show.markers && overlay.markers.length > 0;
+    const wantLines = show.lines && !!overlay.trade;
+    if (!wantMarkers && !wantLines) return;
 
     const host = chart.addSeries(LineSeries, {
       lineVisible: false,
@@ -86,9 +90,9 @@ export function useEngineChartOverlay(
         text: `${early ? 'E' : 'C'}${long ? 'L' : 'S'} ${Math.round(m.score)}`,
       };
     });
-    if (markers.length) markersRef.current = createSeriesMarkers(host, markers);
+    if (wantMarkers && markers.length) markersRef.current = createSeriesMarkers(host, markers);
 
-    if (overlay.trade) {
+    if (wantLines && overlay.trade) {
       const { entry, stop, tp, side } = overlay.trade;
       const add = (price: number, color: string, title: string, style = LineStyle.Dashed) => {
         if (!Number.isFinite(price)) return;
@@ -102,5 +106,5 @@ export function useEngineChartOverlay(
     }
     return clear;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chartRef, overlay, interval, redrawSeq]);
+  }, [chartRef, overlay, interval, redrawSeq, show.markers, show.lines]);
 }

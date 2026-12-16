@@ -321,7 +321,7 @@ const GUIDE: Group[] = [
         title: 'Son siqnallar',
         badge: 'SON SİQNALLAR',
         body: [
-          { p: 'Bu coin və interval üzrə son siqnallar: vaxt, növ və skor. Siqnallar qrafikdə də işarə kimi görünür (Parametrlər → "Siqnalları qrafikdə göstər").' },
+          { p: 'Bu coin və interval üzrə son siqnallar: vaxt, növ və skor. Siqnallar qrafikdə də işarə kimi görünür: EL = Early Long (erkən alış — hazırlaş), CL = Confirmed Long (təsdiqli alış), ES / CS — satış üçün eyni; yanındakı rəqəm skordur. Qrafikin üstündəki "EL/CL" düyməsi bu işarələri, "TP/SL" düyməsi isə açıq əməliyyatın Entry / Stop / TP1–TP3 xətlərini ayrı-ayrı açıb-bağlayır.' },
         ],
       },
       {

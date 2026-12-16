@@ -4,6 +4,7 @@ import {
   SlidersHorizontal, Camera, Maximize2, Check, Settings2, Zap, Eye, EyeOff, Sigma,
 } from 'lucide-react';
 import { STUDIES, STUDY_GROUP_LABELS } from '../../indicators/library/studies';
+import { useEngineSettings } from '../../indicators/engine/store';
 import type { StudyGroup } from '../../indicators/library/types';
 import {
   CHART_TIMEFRAMES,
@@ -243,6 +244,8 @@ export function ChartToolbar({
   const [compOpen, setCompOpen] = useState(false);
   const compRef = useClickOutside(compOpen, () => setCompOpen(false));
   const comp = settings.composite;
+  // Qərar mühərrikinin EL/ES/CL/CS markerləri + Entry/SL/TP xətləri (mühərrik ayarı, cihazlar arası saxlanılır)
+  const [engineSettings, setEngineSettings] = useEngineSettings();
   const updateComp = (p: Partial<IndicatorSettings['composite']>) =>
     onUpdateSettings({ composite: { ...comp, ...p } });
 
@@ -535,6 +538,28 @@ export function ChartToolbar({
         )}
       </div>
 
+      {/* Qərar mühərrikinin qrafik qatı — markerlər və TP/SL xətləri ayrı-ayrı aç/bağla */}
+      {(['markers', 'lines'] as const).map(key => {
+        const on = engineSettings.chartMarkers && settings.engineOverlay[key];
+        return (
+          <ToolButton
+            key={key}
+            active={on}
+            onClick={() => {
+              onUpdateSettings({ engineOverlay: { ...settings.engineOverlay, [key]: !on } });
+              // Mühərrikin ümumi açarı söndürülübsə, açanda onu da aç — əks halda düymə "işləmir" kimi görünərdi
+              if (!on && !engineSettings.chartMarkers) setEngineSettings({ chartMarkers: true });
+            }}
+            title={key === 'markers'
+              ? 'Qərar mühərrikinin siqnalları: EL = Early Long (erkən alış — hazırlaş), CL = Confirmed Long (təsdiqli alış), ES / CS — satış üçün eyni. Rəqəm = skor.'
+              : 'Açıq əməliyyatın Entry, Stop Loss (SL) və Take Profit (TP1/TP2/TP3) xətləri'}
+          >
+            {on ? <Eye size={14} /> : <EyeOff size={14} />}
+            <span>{key === 'markers' ? 'EL/CL' : 'TP/SL'}</span>
+          </ToolButton>
+        );
+      })}
+
       {/* Signal Settings dropdown — confluence engine config */}
       <div className="relative" ref={sigRef}>
         <ToolButton active={sigOpen || settings.signals.enabled} onClick={() => setSigOpen(o => !o)} title="Signal Settings">
@@ -630,7 +655,7 @@ export function ChartToolbar({
               {([
                 ['strongBuy', 'STRONG BUY', '#00c853'],
                 ['buy', 'BUY', '#26a69a'],
-                ['sell', 'SELL', '#ef5350'],
+                ['sell', 'SELL', '#ec407a'],
                 ['strongSell', 'STRONG SELL', '#d50000'],
               ] as const).map(([key, label]) => (
                 <SignalCheckRow

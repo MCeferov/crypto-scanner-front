@@ -52,7 +52,8 @@ export const COMPOSITE_COLOR: Record<CompositeClass, string> = {
   2: '#00c853',
   1: '#26a69a',
   0: '#888888',
-  [-1]: '#ef5350',
+  // SELL çəhrayı — tünd qırmızı STRONG SELL və mühərrikin qırmızı CS markeri ilə qarışmasın
+  [-1]: '#ec407a',
   [-2]: '#d50000',
 };
 
